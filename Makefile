@@ -122,7 +122,7 @@ swset:
 	bash tools/build.sh
 
 # DOOM II demo: MAP01-MAP03 only, 2 MB ROM (tools/mk2mb.py demo), on a copy of a DOOM II data set,
-# with DOOM2.WAD's music (tools/music/wad2music.py; the other ROMs keep the cartridge's music)
+# with DOOM2.WAD's music (tools/music/wad2music.py)
 demo:
 	@test -n "$(WAD)" || { echo "usage: make demo WAD=<DOOM2.WAD>"; exit 1; }
 	@grep -q '^!RLEPISODELEN = 99' data/RLLEV/levels.inc || { echo "data is not a DOOM II data set: make doom2set WAD=DOOM2.WAD first"; exit 1; }
@@ -148,8 +148,8 @@ skypng:
 
 # One ROM per game: a fresh copy of gamedata-fx3 (make data) as gamedata-<game>, linked as data,
 # the game's conversions (DOOM-FX: the levels, walls, sprites, title and menus of DOOM.WAD on the
-# cartridge set) and reworked skies (tools/skies), then roms/<NAME>.sfc.  The music stays the
-# cartridge's (the DOOM II demo: its WAD's).  The settings of each set are the ones its ROM was made with.
+# cartridge set), its WAD's music and reworked skies (tools/skies), then roms/<NAME>.sfc.  The settings
+# of each set are the ones its ROM was made with.
 TNT_SET = NAMES=tnt BANK3F=0x6000 MASKED=65536 MASKEDBANKS=3C \
 	MASKEDMAPS=MAP01,MAP02,MAP03,MAP04,MAP05,MAP06,MAP07,MAP08,MAP10,MAP11,MAP13,MAP14,MAP15,MAP17,MAP24,MAP25,MAP28
 PLUTONIA_SET = NAMES=plutonia BANK3F= MASKED=65536 MASKEDBANKS=29 \
@@ -162,6 +162,7 @@ define newset
 	rm -rf gamedata-$(1) && cp -a gamedata-$(2) gamedata-$(1) && ln -sfn gamedata-$(1) data
 endef
 define finish
+	$(PYTHON) tools/music/wad2music.py convert --data data --wad "$(WAD)"
 	$(foreach s,$(2),$(PYTHON) tools/skypng.py --data data --sky $(word 1,$(subst :, ,$(s))) --png $(word 2,$(subst :, ,$(s)));)
 	@mkdir -p build roms
 	bash tools/build.sh

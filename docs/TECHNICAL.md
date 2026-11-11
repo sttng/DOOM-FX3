@@ -40,8 +40,8 @@ The game targets of the README (`make doomfx`, `doom2`, `tnt`, `plutonia`,
 and run these steps on it: `doomfx` runs `wad2gfx.py`, `wad2art.py --cart
 skill` and `wadlevels.py` (as `make wadgfx`, `wadart`, `wadlevels`); DOOM
 II, TNT and Plutonia `make doom2set` with the settings below; shareware
-`make swset`; then the reworked skies (`make skypng`) and the build, copied
-to `roms/`. The steps also work alone on the linked data set:
+`make swset`; then each the music (`make wadmusic`), the reworked skies
+(`make skypng`) and the build, copied to `roms/`. The steps also work alone on the linked data set:
 
 ```sh
 make wadlevels WAD=DOOM.WAD [MAPS="E1M6 E3M5"]                 # make fx3levels
@@ -118,8 +118,11 @@ make wadsfx    WAD=DOOM.WAD [FULL=1]                            # make fx3sfx
   an echo of the lead part, repeats as pattern calls). A song must fit sound
   RAM; one that does not is simplified step by step (stand-in instruments,
   no echo, no guitar layer, no velocity detail, coarser or no pitch bends, fewer
-  chord voices), and otherwise keeps the cartridge's song. For now the ROMs
-  keep the cartridge's music.
+  chord voices), and otherwise keeps the cartridge's song. Every ROM uses
+  its WAD's music (`make wadmusic WAD=...` on each data set;
+  DOOM-FX from the Ultimate DOOM `DOOM.WAD`, whose Episode 4 uses Episode 1-3
+  songs as on the PC). Kept from the cartridge because they do not fit sound
+  RAM: DOOM II `D_DDTBLU`, `D_DDTBL2`, `D_DDTBL3`; TNT `D_THEDA2`.
   `rlsong.py` reads the songs (`list`, `dump`, `midi`, `compare`),
   `spcrender.py` renders them to WAV through the real driver (in an SPC
   emulator, `spcrender/build.sh <libgme source>`).
@@ -181,7 +184,7 @@ reworked skies: `TNT_SKIES`, `PLUTONIA_SKIES`.
   maps (MAP09, 18, 27), only at the end of the game. The finished level's
   name above FINISHED, from the WAD's `CWILVnn` pictures (`--level-names`;
   the shareware set has them too, from `WILVem`).
-* **Music** comes from the FX3 cartridge's (`make wadmusic` would convert the WAD's).
+* **Music** from the WAD (`make wadmusic`, see above).
 
 ## The 2 MB shareware set
 

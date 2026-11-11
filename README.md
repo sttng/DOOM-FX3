@@ -58,8 +58,8 @@ targets, and how to convert or restore single parts, are in
 * **Save games:** three slots in battery-backed RAM.
 * **As on the PC:** falling, Nightmare (respawning, fast monsters, double
   ammo), a start screen like the PC's start-up log, joypad plus mouse.
+* **Music** converted from each game's WAD.
 * **Faster** renderer (*Engine limits and speed*).
-* The music is the FX3 cartridge's; `make wadmusic` converts a WAD's.
 
 ### Fixes
 
@@ -112,8 +112,8 @@ cheat over.
   | Commander Keen | hangs from the ceiling | |
   | Boss brain, shooter | monsters appear at random spots; killing it ends the game | no cubes |
 
-* Walls, sprites, weapons, sounds, title and intermission picture from the
-  WAD; grates, bars and windows drawn see-through. TNT's three skies and
+* Walls, sprites, weapons, sounds, title, intermission picture and music from
+  the WAD; grates, bars and windows drawn see-through. TNT's three skies and
   Plutonia's SKY2 are reworked pictures (`tools/skies/`).
 * Maps left out, because each needs more than the engine allows:
 
@@ -128,8 +128,8 @@ cheat over.
 ## Shareware DOOM
 
 Episode 1 (E1M1–E1M9) from the shareware `DOOM1.WAD` as a 2 MB ROM, laid out
-like the original cartridge: maps, walls, sprites, weapons, sounds and the
-order screen from the WAD; the title is `tools/title/TITLE.png`. Episodes 2–4
+like the original cartridge: maps, walls, sprites, weapons, sounds, music and
+the order screen from the WAD; the title is `tools/title/TITLE.png`. Episodes 2–4
 in the menu show the order screen. The shareware licence allows passing on
 `DOOM1.WAD` unchanged only: a ROM built from it is for your own use.
 
