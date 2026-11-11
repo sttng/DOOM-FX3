@@ -333,6 +333,8 @@ _RIBChunk:
 	lda.w #TUChunkMax
 	sta.w TUN
 ._2:
+	lda.w TUN	; Nothing of it in WRAM yet (a slower FX)?
+	beq ._n	; Yes: nothing sent (a DMA of 0 bytes sends 64 KB)
 	lda.w TUpThird	; C: all of it (its room was checked)
 	cmp.w #(2*2)
 	beq ._4
