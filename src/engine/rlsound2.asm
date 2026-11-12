@@ -25,8 +25,8 @@
 ;	R4 = X Coordinate of Sound Origin
 ;	R6 = Y Coordinate of Sound Origin
 ;
-;	(this port) A table address of 0 (R3 = -1) is no sound: the arch-vile's
-;	fire (modVileFire) has no birth sound.  Read as a table, ROM $00:0000
+;	(this port) A table address of 0 (R3 = -1) is no sound (the arch-vile's
+;	fire, modVileFire, once had none).  Read as a table, ROM $00:0000
 ;	gave an effect number past the turbo table (140), and the SNES hung
 ;	streaming that "turbo sound" (Plutonia MAP11).
 ;
