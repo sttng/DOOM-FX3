@@ -47,7 +47,7 @@
 	!rFloorPtr = r3	; Pointer to FloorData
 
 
-	%align_pad(9, 16, (_RLBuildTraceFloors-_RLAddFloorAlign)&$0F)	; align 16,(_RLBuildTraceFloors-_RLAddFloorAlign)&$0f
+	%align_pad(8, 16, (_RLBuildTraceFloors-_RLAddFloorAlign)&$0F)	; align 16,(_RLBuildTraceFloors-_RLAddFloorAlign)&$0f
 _RLBuildTraceFloors:
 ;
 ;	* * * * * * *       INITIALIZE FLOORS/CEILINGS       * * * * * * *

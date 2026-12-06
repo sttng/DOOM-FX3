@@ -35,7 +35,7 @@
 	!rObj = r12	; Pointer to Current RLObject
 	!rVObj = r9	; Pointer to Current VisibleObject
 
-	%align_pad(4, 16, (_RLFE9200-_RLFireTargetAlign)&$0F)	; align 16,(_RLFE9200-_RLFireTargetAlign)&$0f
+	%align_pad(13, 16, (_RLFE9200-_RLFireTargetAlign)&$0F)	; align 16,(_RLFE9200-_RLFireTargetAlign)&$0f
 ;
 ;	>>>   FINISHED CREATING TARGET LIST   <<<
 ;

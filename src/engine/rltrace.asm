@@ -39,7 +39,7 @@
 	!rClipRangePtr = r5	; Pointer within ClipRange
 
 
-	%align_pad(11, 16, (_RLBuildTrace-_TRS3200)&$0F)	; align 16,(_RLBuildTrace-_TRS3200)&$0f
+	%align_pad(3, 16, (_RLBuildTrace-_TRS3200)&$0F)	; align 16,(_RLBuildTrace-_TRS3200)&$0f
 _RLBuildTrace:
 	iwt !rVSeg,#lo16(_RLVSegList-rlvSize+rlvXsT)	; START of VisibleSegmentList
 	lms !rVSegEnd,(VSegListEnd&$FFFF)	; END of VisibleSegmentList

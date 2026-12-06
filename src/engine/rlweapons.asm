@@ -278,7 +278,7 @@ WeaponFrameListSuperShotGun:	; (tools/wad2cut.py)
 ;
 WeaponTypeBitsTable:
 ;	(GSU ROM address of this table: ROM offset + $400000)
-	_WeaponTypeBitsTable = $5C10AB
+	_WeaponTypeBitsTable = $5C1114
 	assert (_WeaponTypeBitsTable&$FFFFFF) == ((((snestopc(realbase())&$00FFFFFF)+$400000))&$FFFFFF), "cached constant _WeaponTypeBitsTable is stale (tools/fixup.py)"
 	dw wtbFist	; Fist
 	dw wtbPistol	; Pistol

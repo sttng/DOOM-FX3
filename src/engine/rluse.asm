@@ -33,7 +33,7 @@
 	!rLineRLCountsP = r10	; Base of LineRLCounts Table
 
 
-	%align_pad(0, 16, (_RLUseXY-_RUXY5000)&$0F)	; align 16,(_RLUseXY-_RUXY5000)&$0f
+	%align_pad(4, 16, (_RLUseXY-_RUXY5000)&$0F)	; align 16,(_RLUseXY-_RUXY5000)&$0f
 ;
 ;	* * * * * * *       REALITY_ENGINE USE LINES       * * * * * * *
 ;
