@@ -52,6 +52,8 @@ targets, and how to convert or restore single parts, are in
   sector specials its maps use. The DOOM-FX ROM takes the levels, walls,
   sprites, title and menus from `DOOM.WAD`.
 * **The Spectre** as a dark see-through shadow.
+* **Grates, bars and windows** (the middle textures of two-sided lines)
+  drawn see-through, as on the PC; the cartridge had none.
 * **The Ultimate DOOM cartridge's** controls (circle strafing, walking,
   quicker turning), title menu (New Game / Load Game) with its sounds,
   screen melt and rumble (LRG rumble controller), and
@@ -83,7 +85,7 @@ Compared with the two cartridges:
   start without waiting for the music driver (it made one song step and
   ran one queued command per pass of its loop, however many timer ticks had
   gone by and commands were waiting).
-* On the original cartridge: impassible windows and fences block the player
+* On the original cartridge: impassable windows and fences block the player
   from both sides; every monster of a level is created (the original had 100
   slots, its own levels need up to 162); a Cyberdemon killed outside E2M8 no
   longer writes a stray value to RAM.

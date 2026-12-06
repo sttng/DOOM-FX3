@@ -169,9 +169,11 @@ define finish
 	cp build/doom.sfc roms/$(1).sfc && cp build/doom.sym roms/$(1).sym
 	@echo "-> roms/$(1).sfc"
 endef
+# DOOM-FX: the middle textures of two-sided lines drawn masked, as on the PC (the cartridge had none)
+DFMASKED = --masked --masked-opaque --masked-budget 65536
 doomfx:
 	$(call newset,doomfx,fx3)
-	$(PYTHON) tools/wad2gfx.py convert --data data --wad "$(WAD)"
+	$(PYTHON) tools/wad2gfx.py convert --data data --wad "$(WAD)" $(DFMASKED)
 	$(PYTHON) tools/wad2art.py convert --data data --wad "$(WAD)" --cart skill
 	$(MENUS)
 	$(PYTHON) tools/wadlevels.py --wad "$(WAD)" --zokumbsp "$(ZOKUMBSP)"

@@ -46,11 +46,13 @@ cartridge again instead, and `rules.py check` compares the result with
 
 The game targets of the README (`make doomfx`, `doom2`, `tnt`, `plutonia`,
 `shareware`) copy `gamedata-fx3` to `gamedata-<game>`, link it as `data/`
-and run these steps on it: `doomfx` runs `wad2gfx.py`, `wad2art.py --cart
-skill` and `wadlevels.py` (as `make wadgfx`, `wadart`, `wadlevels`); DOOM
-II, TNT and Plutonia `make doom2set` with the settings below; shareware
-`make swset`; then each the music (`make wadmusic`), the reworked skies
-(`make skypng`) and the build, copied to `roms/`. The steps also work alone on the linked data set:
+and run these steps on it: `doomfx` runs `wad2gfx.py` (`DFMASKED`: 12
+see-through middle textures, 64 KB of strips from the walls' banks),
+`wad2art.py --cart skill` and `wadlevels.py` (as `make wadgfx`, `wadart`,
+`wadlevels`); DOOM II, TNT and Plutonia `make doom2set` with the settings
+below; shareware `make swset`; then each the music (`make wadmusic`), the
+reworked skies (`make skypng`) and the build, copied to `roms/`. The steps
+also work alone on the linked data set:
 
 ```sh
 make wadlevels WAD=DOOM.WAD [MAPS="E1M6 E3M5"]                 # make fx3levels
@@ -134,7 +136,7 @@ make wadsfx    WAD=DOOM.WAD [FULL=1]                            # make fx3sfx
   an echo of the lead part, repeats as pattern calls), with every note's
   velocity, drum hits included. Every track ends with a rest: at its loop
   the driver frees the track's voices without a release, so a note still
-  on there sounded on at its sustain level. A song must fit sound
+  sounding there held at its sustain level. A song must fit sound
   RAM; one that does not is simplified step by step (stand-in instruments,
   no echo, no guitar layer, no velocity detail, coarser or no pitch bends, fewer
   chord voices), and otherwise keeps the cartridge's song. Every ROM uses
@@ -343,6 +345,27 @@ original's:
   the previous frame's A was sent and its vars swapped (`TQMiscTokens`), so
   the sounds and status of each frame reach the CPU.
 
+## IRQs, time step, driver commands
+
+* **IRQ lines:** the top and bottom IRQs come a line ahead (`RLVIntTopQ`,
+  `RLVIntBottomQ`, `rle.inc`) and WAI for the end of their line, so one held
+  up by code with IRQs off still turns the display on (after `RLVIntTop`)
+  or off (after `RLVIntBottom`) in the horizontal blank. An FX start from an
+  IRQ waits for the top IRQ when fewer than 5 lines are left before it
+  (`GSUStartLines`: a phase's end code and start take up to ~2.5 lines),
+  and the main loop's poll reads the raster position with IRQs off (an IRQ
+  handler latches it too).
+* **Time step:** `FPSCount` (VBlanks since the last frame) is at most
+  `FPSCountMax` (39), the end of the FX's speed table (`rlmisc.asm`
+  `_RLSpeedFPSRatios`); the VBlank count stops at 255 instead of going
+  round. After a stall of 40 VBlanks or more the next frame's step came
+  from the bytes behind the table.
+* **Driver serial number:** the driver answers each command with its
+  serial number on port 2 and ignores one equal to its last. After 8 tries
+  in a row without the answer (`musicdrv.asm` `_SDC520`), the next command
+  goes with the driver's number + 2, so the two cannot stay out of step (no
+  sound effects, the fade at a level's end waiting for good).
+
 ## Cartridge and memory map
 
 The ROM is **4 MB** (map `$20`, type `$18`: FX3 + RAM + battery, 128 KB FX
@@ -485,8 +508,8 @@ first 3 MB also at `$40-$6F` (the FX too) and the first 2 MB as LoROM at
 
 ## Song format
 
-The SPC700 driver (`src/spc700/driver.asm`, APU `$0700`–`$1EDF`) loads one module per
-song: song data and BRR samples from `$6517`, plus driver table entries
+The SPC700 driver (`src/spc700/driver.asm`, APU `$0700`–`$1EDF`) loads one
+module per song: song data and BRR samples from `$6517`, plus driver table entries
 (sample addresses `$1F00`, instruments `$2156`, envelopes `$221C`, song
 pointer `$25C4`). A song is a track count and a pointer per track. Timer 1
 runs at 50 Hz; each tick adds the tempo to an 8-bit accumulator and the
