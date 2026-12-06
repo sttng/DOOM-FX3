@@ -1,4 +1,4 @@
-# DOOM for the SNES — FX3 (Super FX 3)
+# DOOM for the SNES: FX3 (Super FX 3)
 
 SNES **DOOM** rebuilt from the 1995 [`DOOM-FX`](https://github.com/RandalLinden/DOOM-FX)
 source (Randy Linden's "Reality Engine") with [`asar`](https://github.com/RPGHacker/asar),
