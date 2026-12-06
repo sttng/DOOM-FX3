@@ -16,7 +16,7 @@
 ;	* * * * * * *       RGB PALETTE DATA BLOCKS       * * * * * * *
 ;
 ;_RLRGBs	equ	((**&$00ff8000)<<1)+(**&$7fff)+$8000
-	_RLRGBs = $5C1926
+	_RLRGBs = $5C19A1
 	assert (_RLRGBs&$FFFFFF) == ((((snestopc(realbase())&$00FFFFFF)+$400000))&$FFFFFF), "cached constant _RLRGBs is stale (tools/fixup.py)"
 
 RLRGBs:

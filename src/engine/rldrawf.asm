@@ -36,7 +36,7 @@
 	!rPlotDataPtr = r11	; Ptr within Current FloorPlotData
 
 
-	%align_pad(2, 16, (_RLDrawFloorsC-_RLDrawFloorsLowAlign)&$0F)	; align 16,(_RLDrawFloorsC-_RLDrawFloorsLowAlign)&$0f
+	%align_pad(3, 16, (_RLDrawFloorsC-_RLDrawFloorsLowAlign)&$0F)	; align 16,(_RLDrawFloorsC-_RLDrawFloorsLowAlign)&$0f
 _RLDrawFloorsC:
 	iwt r2,#lo16(_RLDrawObjsC)
 	bra _RLDrawFloors

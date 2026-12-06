@@ -304,6 +304,7 @@ _AUR140:
 	stz.w APUIO3
 	lda.b #1	; Initialize Serial#
 	sta.w _MDSerialNum
+	stz.w _MDStall	; (this port)
 	ldx.w #0	; Delay for Music Driver to Initialize
 _AUR160:
 	dex
@@ -418,7 +419,7 @@ _SDCL600:
 ;
 _SendDriverCommand:
 ;__SendDriverCommand	equ	((**&$00ff8000)<<1)+(**&$7fff)+$8000
-	__SendDriverCommand = $5C373C
+	__SendDriverCommand = $5C37B7
 	assert (__SendDriverCommand&$FFFFFF) == ((((snestopc(realbase())&$00FFFFFF)+$400000))&$FFFFFF), "cached constant __SendDriverCommand is stale (tools/fixup.py)"
 	ldx.w #$2800	; .X = TimeOut Counter
 ;
@@ -444,7 +445,7 @@ _SDC220:
 	; dpr 0
 _SendDriverCommandQuick:
 ;__SendDriverCommandQuick	equ	((**&$00ff8000)<<1)+(**&$7fff)+$8000
-	__SendDriverCommandQuick = $5C3754
+	__SendDriverCommandQuick = $5C37CF
 	assert (__SendDriverCommandQuick&$FFFFFF) == ((((snestopc(realbase())&$00FFFFFF)+$400000))&$FFFFFF), "cached constant __SendDriverCommandQuick is stale (tools/fixup.py)"
 	if usePAL == 0
 	ldx.w #40	; .X = TimeOut Counter
@@ -464,6 +465,24 @@ _SDC520:
 	beq _SDC700
 	dex	; TimeOut?
 	bne _SDC520
+;
+;	(this port) The driver answers each command it takes with its serial
+;	number on port 2.  When it shows another number for 8 tries in a row it
+;	never took ours, and the two would never agree again (no sound effects,
+;	the fade at a level's end waiting for good).  This command then goes
+;	with the driver's number + 2 (+ 1 may be one it ignores: it skips a
+;	number equal to its last one).
+;
+	inc.w _MDStall
+	lda.w _MDStall
+	cmp.b #8
+	bcc _SDC600
+	lda.w APUIO2	; (the same twice: not read while the driver writes)
+	cmp.w APUIO2
+	bne _SDC600
+	inc a
+	bra _SDC700
+_SDC600:
 	rep #$20		; mode 'A!'
 	; Yes!  Error!
 	sec	; .C = 1 = Command NOT Sent!
@@ -473,6 +492,7 @@ _SDC520:
 ;
 	; mode 'a'
 _SDC700:
+	stz.w _MDStall
 	inc a	; Next Serial#
 	beq _SDC700	; Skip Serial# $00
 	sta.w _MDSerialNum	; Save New Serial#

@@ -27,7 +27,7 @@
 ;
 ;	* * * * * * *       PROJECTILES MOVEMENT       * * * * * * *
 ;
-	%align_pad(4, 16, (_RLPM10000-_RLProjectilesMoveAlign)&$0F)	; align 16,(_RLPM10000-_RLProjectilesMoveAlign)&$0f
+	%align_pad(7, 16, (_RLPM10000-_RLProjectilesMoveAlign)&$0F)	; align 16,(_RLPM10000-_RLProjectilesMoveAlign)&$0f
 ;
 ;	>>>   FINISHED PROJECTILES MOVEMENT   <<<
 ;

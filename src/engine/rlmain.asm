@@ -378,6 +378,9 @@ _RLPollGSU:
 	lda.l sfxR15	; FX halted?
 	bne .run	; No
 	sep #$20		; mode 'a!'
+	php	; (this port) No IRQ between the latch and the reads
+	sei	;  (its handler latches too: an old line read here, the
+		;  FX started into the top IRQ's line)
 	lda.l _SLHV	; Latch Raster Position
 	lda.l _STAT78	; (reset the OPVCT flip-flop)
 	lda.l _OPVCT
@@ -385,12 +388,13 @@ _RLPollGSU:
 	lda.l _OPVCT
 	and.b #1
 	xba
+	plp
 	rep #$20		; mode 'A!'
 	sec	; An IRQ in the next lines?
-	sbc.w #(RLVIntTop-PollIRQLines)
+	sbc.w #(RLVIntTopQ-PollIRQLines)
 	cmp.w #(PollIRQLines+1)
 	bcc .run	; Yes: leave it to the IRQ
-	sbc.w #(RLVIntBottom-RLVIntTop)
+	sbc.w #(RLVIntBottomQ-RLVIntTopQ)	; the bottom IRQ
 	cmp.w #(PollIRQLines+1)
 	bcc .run
 	sei

@@ -40,7 +40,7 @@ _RLInitIRQ:
 	rep #$10		; mode 'aX!'
 	ldx.w #RLHIntL	; Horizontal Interrupt
 	stx.w HTIMEL
-	ldx.w #RLVIntTop	; Vertical Interrupt
+	ldx.w #RLVIntTopQ	; Vertical Interrupt
 	stx.w VTIMEL
 	ldx.w #lo16(_RLIRQTop)	; Top IRQ
 	lda.b #bank(_RLIRQTop)
@@ -59,7 +59,7 @@ _RLIRQBottom:
 	lda.l _SLHV	; Latch Raster Position
 	lda.l _STAT78	; Update H/V Counters
 	lda.l _OPVCT	; Get Low 8Bits VPos
-	cmp.b #(RLVIntBottom-1)	; (this port) From 1 scanline above to 8 below:
+	cmp.b #(RLVIntBottomQ-1)	; (this port) From 1 scanline above to 8 below:
 	bcc _RIB0900	; the bottom IRQ, maybe late (an IRQ handler ran
 	cmp.b #(RLVIntBottom+9)	; into its line; the original took it for a GSU IRQ and
 	bcc _RIB1000	; then ran the IRQ again every scanline until the next
@@ -81,6 +81,8 @@ _RIB0900:	; frame's: no VRAM upload, the game stalled)
 ;
 	; mode 'a'
 _RIB1000:
+	lda.b #RLVIntBottom	; (this port) The IRQ comes a line ahead (RLVIntBottomQ):
+	sta.l VTIMEL	;  WAI for RLVIntBottom's end
 	lda.b #RLHIntR	; Right Horizontal Interrupt
 	sta.l HTIMEL
 	lda.l sfxSFR+1	; Clear GSU Flag
@@ -124,7 +126,7 @@ _RIB1000S:
 	sta.w WH0
 	phx
 	phy
-	lda.w #RLVIntTop	; Initialize Interrupt Timer
+	lda.w #RLVIntTopQ	; Initialize Interrupt Timer
 	sta.w VTIMEL
 	lda.w #RLHIntL	; Left Horizontal Interrupt
 	sta.w HTIMEL
@@ -832,11 +834,11 @@ _RLLinesLeft:
 	and.b #1
 	xba
 	rep #$20		; mode 'A!'
-	cmp.w #RLVIntTop	; Before the top IRQ line?
+	cmp.w #RLVIntTopQ	; Before the top IRQ line?
 	bcs ._1
-	eor.w #$FFFF	; RLVIntTop - line
+	eor.w #$FFFF	; RLVIntTopQ - line
 	sec
-	adc.w #RLVIntTop
+	adc.w #RLVIntTopQ
 	rts
 ._1:
 	cmp.w #RLVIntBottom	; In the view?
@@ -844,12 +846,12 @@ _RLLinesLeft:
 	lda.w #0
 	rts
 ._2:
-	eor.w #$FFFF	; lines per frame - line + RLVIntTop
+	eor.w #$FFFF	; lines per frame - line + RLVIntTopQ
 	sec
 	if usePAL != 0
-	adc.w #(312+RLVIntTop)
+	adc.w #(312+RLVIntTopQ)
 	else
-	adc.w #(262+RLVIntTop)
+	adc.w #(262+RLVIntTopQ)
 	endif
 	rts
 
@@ -866,9 +868,9 @@ _RLIRQTop:
 	lda.l _SLHV	; Latch Raster Position
 	lda.l _STAT78	; Update H/V Counters
 	lda.l _OPVCT	; Get Low 8Bits VPos
-	cmp.b #(RLVIntTop-1)	; (this port) From 1 scanline above to the
+	cmp.b #(RLVIntTopQ-1)	; (this port) From 1 scanline above to the
 	bcc _RIT0900	; bottom IRQ's line: the top IRQ, maybe late (an IRQ
-	cmp.b #(RLVIntBottom-1)	; handler ran into its line; the original took it for a GSU
+	cmp.b #(RLVIntBottomQ-1)	; handler ran into its line; the original took it for a GSU
 	bcc _RIT1000	; IRQ: the display stayed off, a black frame)
 _RIT0900:
 	xba	; (GSU)
@@ -888,6 +890,8 @@ _RIT0900:
 ;
 	; mode 'a'
 _RIT1000:
+	lda.b #RLVIntTop	; (this port) The IRQ comes a line ahead (RLVIntTopQ):
+	sta.l VTIMEL	;  WAI for RLVIntTop's end
 	lda.b #(RLHIntR+0)	; Right Horizontal Interrupt
 	sta.l HTIMEL
 	lda.l sfxSFR+1	; Clear GSU Flag
@@ -935,7 +939,10 @@ _RIT1000S:
 ;	>>>   TIMERS/COUNTERS   <<<
 ;
 	if (!DEBUG*WIRE) == 0
-	inc.w VBlankCount	; VBlankCounter++
+	inc.w VBlankCount	; VBlankCounter++ (this port: up to 255, not
+	bne ._vc	;  round to 0 after a stall: _RITDrawC)
+	dec.w VBlankCount
+._vc:
 	if usePAL != 0
 	lda.l VBlankCountF
 	clc
@@ -943,6 +950,8 @@ _RIT1000S:
 	sta.l VBlankCountF
 	bcc _RIT1100
 	inc.w VBlankCount
+	bne _RIT1100
+	dec.w VBlankCount
 _RIT1100:
 	endif
 	endif
@@ -967,7 +976,7 @@ _RIT2000:
 	rep #$30		; mode 'AX!'
 	phx
 	phy
-	lda.w #RLVIntBottom	; Initialize Interrupt Timer
+	lda.w #RLVIntBottomQ	; Initialize Interrupt Timer
 	sta.w VTIMEL
 	lda.w #RLHIntL	; Left Horizontal Interrupt
 	sta.w HTIMEL
@@ -1041,6 +1050,10 @@ _RITDrawC:
 	stz.w VBlankCount
 	rep #$20		; mode 'A!'
 	and.w #$00FF
+	cmp.w #FPSCountMax+1	; (this port) At most FPSCountMax: the FX's speed
+	bcc ._f	;  table (rlmisc.asm _RLSpeedFPSRatios) ends there (after a
+	lda.w #FPSCountMax	;  stall of 40 VBlanks or more the frame's step came
+._f:	;  from the bytes behind it)
 	sta.w FPSCount	; #FramesPerSecond
 ;
 ;	>>>   SWAP ENGINE TRANSFER VARIABLES   <<<
@@ -1120,7 +1133,15 @@ _RLIRQGSU:
 	; mode 'AX'
 _RLGSUStart:
 	lda.w sfxR15	; GSU Halted? (FX3: STOP sets R15 to 0)
-	beq _RIG200	; Yes, Start It Up!
+	beq _RIG100	; Yes, Start It Up!
+	rts
+_RIG100:
+	lda.w GSUIRQRAM+1	; (this port) Not in the last lines before the top
+	cmp.w #lo16(_RLIRQTop)	;  IRQ (a phase's PostCode and start take over a line:
+	bne _RIG200	;  the bottom IRQ's tail held the top IRQ up, the
+	jsr.w _RLLinesLeft	;  screen's first lines black); the top IRQ starts it
+	cmp.w #GSUStartLines
+	bcs _RIG200
 	rts
 	; mode 'AX'
 _RIG200:
@@ -1236,11 +1257,11 @@ _RLCopyThird:
 	and.b #1
 	xba
 	rep #$20		; mode 'A!'
-	cmp.w #(RLVIntTop-TQStripLines-TQCopyMargin)	; In the blank, ending before the top IRQ?
+	cmp.w #(RLVIntTopQ-TQStripLines-TQCopyMargin)	; In the blank, ending before the top IRQ?
 	bcc .blank
-	cmp.w #RLVIntTop
+	cmp.w #RLVIntTopQ
 	bcc .no
-	cmp.w #(RLVIntBottom-TQStripLines-TQCopyMargin)	; In the display, ending before the bottom IRQ?
+	cmp.w #(RLVIntBottomQ-TQStripLines-TQCopyMargin)	; In the display, ending before the bottom IRQ?
 	bcc .display
 	cmp.w #(RLVIntBottom+1)
 	bcc .no	; (after the bottom IRQ: the blank)
@@ -1321,6 +1342,7 @@ _RLCopyThird:
 ;	least worth a DMA, the most per DMA (then the GSU start check).
 ;
 	TUBytesLine = 160
+	GSUStartLines = 5	; _RLGSUStart: lines needed before the top IRQ (a phase's PostCode and start: up to ~2.5)
 	TUMargin = 5	; (the CPU after the last DMA: ~2 lines; the top IRQ at RLHIntL)
 	TUChunkMin = 256
 	TUChunkMax = TQThirdBytes	; (one DMA: the CPU between DMAs costs ~1.5 lines)

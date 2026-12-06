@@ -88,7 +88,7 @@ _RLInitAutoMap:
 	!rMObjY = !rLineFlagsPtr
 
 
-	%align_pad(4, 16, (_RLDrawAutoMapC-_DAM1000)&$0F)	; align 16,(_RLDrawAutoMapC-_DAM1000)&$0f
+	%align_pad(3, 16, (_RLDrawAutoMapC-_DAM1000)&$0F)	; align 16,(_RLDrawAutoMapC-_DAM1000)&$0f
 ;
 ;	* * * * * * *       REALITY_ENGINE DRAW AUTOMAP       * * * * * * *
 ;

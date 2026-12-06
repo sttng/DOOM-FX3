@@ -83,7 +83,7 @@ _RLGetXYSector:
 	!rY = r8	; Y Coordinate
 	!rBSPBase = r5	; Pointer to BSP BASE
 
-	%align_pad(14, 16, (_RLGetXYArea-_RLGetXYAreaAlign)&$0F)
+	%align_pad(10, 16, (_RLGetXYArea-_RLGetXYAreaAlign)&$0F)
 _RLGetXYArea:
 	ibt r0,#lo16(EMBSP+2)	; Bank of EM Data
 	assert (lo16(EMBSP+2))&$FFFF < $80 || (lo16(EMBSP+2))&$FFFF >= $FF80, "ibt: value does not fit a signed byte"
