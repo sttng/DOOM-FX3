@@ -34,13 +34,19 @@ includeonce
 	RLViewPixY = RLViewCharY*8	; #Pixels Tall
 ;
 	RLVIntTop = ((224-RLPixY)/2)-1	; Top Interrupt ScanLine
-	RLVIntBottom = 224-((224-RLPixY)/2)-1	; Bottom Interrupt ScanLine
+	RLVIntBottom = 224-((224-RLPixY)/2)-1	; Bottom Interrupt ScanLine (the display goes off at its end)
+	RLVIntTopQ = RLVIntTop-1	; The top IRQ's line (this port: a line ahead; it WAIs for RLVIntTop's end,
+				;  so an IRQ held up by code with IRQs off still turns the display on in time)
+	RLVIntBottomQ = RLVIntBottom-1	; The bottom IRQ's line (this port: a line ahead; it WAIs for RLVIntBottom's
+				;  end, so an IRQ held up still turns the display off in time)
 ;
 ;	HInt = ( BorderRightStart - (TotalCycles To On/Off Display*2) - (IRQTime*2)+ Fudge )
 ;	       ( (256-((256-(RLPixX*8))/2)) - (50*2) - (8*2) + 10)
 ;
 	RLHIntL = 96	; Left Interrupt HPos
 	RLHIntR = 248	; 242		; Right Interrupt HPos
+
+	FPSCountMax = 39	; (this port) The largest time step (VBlanks a frame): rlmisc.asm _RLSpeedFPSRatios' last
 
 
 ;
