@@ -365,6 +365,14 @@ original's:
   in a row without the answer (`musicdrv.asm` `_SDC520`), the next command
   goes with the driver's number + 2, so the two cannot stay out of step (no
   sound effects, the fade at a level's end waiting for good).
+* **Sound effect commands:** a regular effect is two commands, volume and
+  start (`rlsound.asm` `_RLIRQUpdateSounds`). The driver often answers the
+  volume too late for the start's short wait (`_SendDriverCommandQuick`, 40
+  tries); the original then sent both again at the next IRQ and missed
+  again, so an effect waited for frames and went out with the ones queued
+  behind it, each on a voice of its own. `SoundQueueVol` marks a volume
+  already sent (the next try sends only the start), and an effect already
+  waiting is not queued again (`_RLIRQQueueSound`).
 
 ## Cartridge and memory map
 
