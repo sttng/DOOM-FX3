@@ -461,7 +461,7 @@ WeaponY:	%ds(1*2)	; Weapon Sprite Y Coordinate
 WeaponNext:	%ds(1*2)	; Next Selected Weapon (wtType)
 ;
 AutoMapMode:	%ds(1*2)	; -1 = AUTOMAP ON
-ExitLevel:	%ds(1*2)	; 11=Next,51=Secret,-1=ReStart,-2=Died,$xx52=New(level $xx),$4C=Load
+ExitLevel:	%ds(1*2)	; 11=Next,51=Secret,-1=ReStart,-2=Died,$xx52=New(level $xx),$4C=Load,$xx57=Level select
 InvisibleCount:	%ds(1*2)	; Countdown for Invisibility
 ;
 RLNumSounds:	%ds(1*2)	; #Sound Effects to Process
@@ -518,7 +518,7 @@ RLGSUXVarsE:
 RLGSUSNESXVars:
 	%ds(12)	; ds.b (RLSNESXVarsE-RLSNESXVars)
 	assert 12 == (RLSNESXVarsE-RLSNESXVars), "cached ds size is stale (tools/fixup.py)"
-	RLGSUSNESXVarsO = $6FFAD8	; to get SNES from GSU
+	RLGSUSNESXVarsO = $6FFACE	; to get SNES from GSU
 	assert (RLGSUSNESXVarsO&$FFFFFF) == ((RLGSUSNESXVars-RLSNESXVars)&$FFFFFF), "cached constant RLGSUSNESXVarsO is stale (tools/fixup.py)"
 ;
 ;	>>>   MORE SHORT PAGE VARIABLES (this port)   <<<
