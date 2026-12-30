@@ -78,6 +78,8 @@ includeonce
 	!rlset #= !rlset+2
 	rlsetStart = !rlset	; (this port) Data Address (low 16 bits) at the start: which sound
 	!rlset #= !rlset+2
+	rlsetHold = !rlset	; (this port) Flags when it starts playing: $80 less its length in VBlanks
+	!rlset #= !rlset+1
 	rlsetSize = !rlset
 ;
 ;	>>>   TURBO SOUND EFFECT FLAGS   <<<

@@ -20,8 +20,7 @@ includeonce
 	RLPixY = RLCharY*8	; #Pixels Tall
 ;
 	RLStatStartPixX = ((256-RLPixX)/2)
-	RLStatStartPixY = $A7
-	assert (RLStatStartPixY&$FFFFFF) == ((RLVIntTop+(RLPixY-RLStatPixY))&$FFFFFF), "cached constant RLStatStartPixY is stale (tools/fixup.py)"
+	%cached(RLStatStartPixY, RLVIntTop+(RLPixY-RLStatPixY))
 	RLStatCharX = 27	; #Characters Wide
 	RLStatCharY = 4	; #Characters Tall
 	RLStatPixX = RLStatCharX*8
@@ -29,22 +28,45 @@ includeonce
 	RLStatEndPixY = RLStatStartPixY+RLStatPixY
 ;
 	RLViewCharX = 27	; #Characters Wide
+	if !TWOVIEWS	; (split screen)
+	RLViewCharY = 9	; #Characters Tall (a player's view)
+	!PLAYERSPR ?= 1	; the players see each other (rlvobjs.asm, rlsplit.asm)
+	else	; (one player)
 	RLViewCharY = 18	; #Characters Tall
+	endif
 	RLViewPixX = RLViewCharX*8	; #Pixels Wide
 	RLViewPixY = RLViewCharY*8	; #Pixels Tall
+	RLViewsCharY = select(!TWOVIEWS,2,1)*RLViewCharY	; The views' rows, 18 (split screen: both views, stacked)
+	RLViewsPixY = RLViewsCharY*8
 ;
 	RLVIntTop = ((224-RLPixY)/2)-1	; Top Interrupt ScanLine
-	RLVIntBottom = 224-((224-RLPixY)/2)-1	; Bottom Interrupt ScanLine (the display goes off at its end)
-	RLVIntTopQ = RLVIntTop-1	; The top IRQ's line (this port: a line ahead; it WAIs for RLVIntTop's end,
-				;  so an IRQ held up by code with IRQs off still turns the display on in time)
+	RLHudCut = select(!HUDBARS,4,0)	; (split screen) A status bar's lines not shown: of its 2 rows
+				;  the 12 next to the view (player 1's lines 4-15, player 2's 0-11)
+	RLVIntOn = RLVIntTop+RLHudCut	; The display comes on at this line's end
+	RLVIntTopQ = RLVIntOn-1	; The top IRQ's line (this port: a line ahead; it WAIs
+				;  for RLVIntOn's end, so a late IRQ still turns the display on in time)
+	RLVIntBottom = 224-((224-RLPixY)/2)-1-RLHudCut	; Bottom Interrupt ScanLine (the display goes off at its end)
 	RLVIntBottomQ = RLVIntBottom-1	; The bottom IRQ's line (this port: a line ahead; it WAIs for RLVIntBottom's
-				;  end, so an IRQ held up still turns the display off in time)
+				;  end, so an IRQ held up by code with IRQs off still turns the display off in time)
+	if !HUDBARS	; (split screen)
+	RLHudCharY = 2	; A player's status bar: 2 rows,
+	RLHud1PixY = RLVIntTop	;  player 1's above view 1 (OAM Y: the line before),
+	RLHud2PixY = RLVIntTop+RLPixY-(RLHudCharY*8)	;  player 2's below view 2
+	RLVIntMid = RLVIntTop+(RLHudCharY*8)+RLViewPixY	; the line before view 2: the hit flash's switch
+	RLVIntMidQ = RLVIntMid-1	; the middle IRQ's line (a line ahead: it WAIs for the switch)
+	assert RLViewsCharY+(2*RLHudCharY) == RLCharY, "the split screen: 2 + 9 + 9 + 2 rows"
+	else	; (one player)
+	RLHudCharY = RLStatCharY	; The status bar: 4 rows, below the view
+	RLVIntMid = RLVIntTop+RLPixY-RLStatPixY	; the line before the status bar: its sub screen
+	RLVIntMidQ = RLVIntMid-1	;  without OBJ (the middle IRQ, a line ahead)
+	endif
 ;
 ;	HInt = ( BorderRightStart - (TotalCycles To On/Off Display*2) - (IRQTime*2)+ Fudge )
 ;	       ( (256-((256-(RLPixX*8))/2)) - (50*2) - (8*2) + 10)
 ;
 	RLHIntL = 96	; Left Interrupt HPos
 	RLHIntR = 248	; 242		; Right Interrupt HPos
+	RLHIntM = 255	; The middle IRQ's WAI on RLVIntMid (+ NOPs: its writes in the blank)
 
 	FPSCountMax = 39	; (this port) The largest time step (VBlanks a frame): rlmisc.asm _RLSpeedFPSRatios' last
 
@@ -86,7 +108,15 @@ includeonce
 	MaxRLVSectors = (128-1)	; Maximum Visible Sectors (original: 64-1)
 	MaxRLVisNodes = 1664	; Maximum BSP NODES per Level (visibility bits _RLNodeVisBits, rlram7.asm)
 	MaxRLVisAreas = 1664	; Maximum AREAS per Level (visibility bits _RLAreaVisBits)
+	if !TWOVIEWS	; (split screen)
+	MaxRLVObjs = 27	; 32			; Maximum Visible Objects (28 -> 27: view 1's in a screen buffer hole)
+	MaxDMStarts = 16	; Deathmatch starts kept (rlobjects.asm)
+	else	; (one player)
 	MaxRLVObjs = 28	; 32			; Maximum Visible Objects
+	endif
+	gmDM = 1	; GameMode (split screen; the New Game menus): deathmatch
+	gmMonsters = 2	;  with the level's monsters
+	mpMULTI = $80	; (both engines in one ROM) MenuGameMode: a multiplayer game (gmDM, gmMonsters)
 ;
 	MaxRLTasks = 48	; 64			; Maximum TASKS
 ;
@@ -106,9 +136,12 @@ includeonce
 	MaxRLMoveProjectiles = 24	; Maximum Moving Projectiles
 	MaxRLRadiusDamages = 14	; Maximum Radius Damages
 
-	RLMaxCutSprOAMs = (128-(3+8+12+3+3+3))	; Max CutSpriteOAMs (96)
+	RLStatOAMs = select(!HUDBARS,47,3+8+12+3+3+3)	; The status bar's OAMs (split screen: keys 0-2, 11-13, digits 23-40, icons 41-46)
+	RLMaxCutSprOAMs = (128-RLStatOAMs)	; Max CutSpriteOAMs (96; split screen: 81)
 ;RLMaxCutSprCHRs	equ	(512-((vmWEAPONDEF&$1fff)>>4))	; Max CutSpriteCHRs (168)
 	RLMaxCutSprCHRs = RLMaxCutSprOAMs
+	RLCutSprRAM = 96	; (this port) Their RAM buffers hold the one-player 96 in both engines:
+	assert RLMaxCutSprOAMs <= RLCutSprRAM, "RLCutSprRAM: the cut sprites' RAM buffers are too small"	;  one RAM map (rlram1.asm, rlram3.asm)
 ;
 	RLMaxCharDefXFer = 1024	; Maximum .CHARDEF Bytes per XFer
 
@@ -119,15 +152,15 @@ includeonce
 	!vm #= 0
 	vmCHR1 = !vm
 	vmCHRA = !vm	; CHAR Set "A"
-	!vm #= !vm+((RLCharX/3)*RLViewCharY*(64/2))
+	!vm #= !vm+((RLCharX/3)*RLViewsCharY*(64/2))
 	vmCHRB = !vm	; CHAR Set "B"
-	!vm #= !vm+((RLCharX/3)*RLViewCharY*(64/2))
+	!vm #= !vm+((RLCharX/3)*RLViewsCharY*(64/2))
 	vmCHRC = !vm	; CHAR Set "C" (COMMON)
-	!vm #= !vm+((RLCharX/3)*RLViewCharY*(64/2))
+	!vm #= !vm+((RLCharX/3)*RLViewsCharY*(64/2))
 	vmCHRD = !vm	; CHAR Set "D" (SWAP A)
-	!vm #= !vm+((RLCharX/3)*RLViewCharY*(64/2))
+	!vm #= !vm+((RLCharX/3)*RLViewsCharY*(64/2))
 	vmCHRE = !vm	; CHAR Set "E" (SWAP B)
-	!vm #= !vm+((RLCharX/3)*RLViewCharY*(64/2))
+	!vm #= !vm+((RLCharX/3)*RLViewsCharY*(64/2))
 ;
 	vmCHR2 = ((!vm>>12)<<12)	; CHR2 Base ($6000)
 	vmSPR = ((!vm>>13)<<13)	; SPRITES Base ($6000)
@@ -147,15 +180,19 @@ includeonce
 ;
 	!vm #= !vm+((16*4)*32/2)
 ;
-	vmMAP1 = !vm	; MAP for VIEW0/1 ($7000)
+	vmMAP1 = !vm	; MAP for VIEW0/1 ($7000): BG1, the view in rows 0-17 (split screen: the views in rows 2-19)
 	!vm #= !vm+(RLCharY*32*2/2)
-	vmMAP2 = !vm-(4*32*2/2)	; MAP for STATUS ($7240)
-	!vm #= !vm+((RLCharY-4)*32*2/2)
+	vmMAP2 = !vm	; MAP for BG2 ($72C0): the status bar in rows 18-21 (split screen: the bars in rows 0-1, 20-21)
+	!vm #= !vm+(RLCharY*32*2/2)	;  (this port: a map of its own; the cartridge's was BG1's from row 18 on)
 ;
-	vmWEAPONDEF = !vm	; CHAR Set "WEAPON" ($7500)
+	vmWEAPONDEF = !vm	; CHAR Set "WEAPON" ($7580)
 	!vm #= !vm+(RLMaxCutSprCHRs*(32/2))
 ;
 	vmCHR2C = !vm	; CHAR Set "DEBUG" ($7b30)
+	if !HUDBARS	; (split screen: no weapon sprites) the status bars' icons, 2 rows of 16
+	vmHUDICONS = ((vmWEAPONDEF-vmSPR+$FF)&$FF00)+vmSPR	;  characters (16x16 sprites)
+	assert vmHUDICONS+(2*16*32/2) <= vmCHR2C, "the status bars' icons do not fit the weapon's characters"
+	endif
 ;
 	vmMAP1B = $7C00	; (FX3 line) MAP for VIEW1 (rows 0-21)
 	assert vmCHR2C <= vmMAP1B, "the second view map overlaps the weapon"
@@ -175,17 +212,6 @@ includeonce
 	rlfDebugSCR = $0100	; Debugging Screen Built
 	rlfDebug = $0200	; Debugging Screen Update
 	rlfExchange = $1000	; Packets Exchanged
-
-
-;
-;	* * * * * * *       RGB PALETTE ANIMATION TAGS       * * * * * * *
-;
-	!rgbNone = (-1)	; No RGB Change
-	rgbNormal = 0	; Normal RGB
-	rgbRad = 2	; Radiation Suit
-	rgbBerserk = 4	; Berserk PowerUp
-	rgbPick = 6	; PickUp
-	rgbHit = 8	; Player Hit
 
 
 ;

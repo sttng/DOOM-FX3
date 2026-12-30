@@ -11,11 +11,15 @@
 ;	equivalent functionality for asar:
 ;
 ;	  %section(name)	named, re-enterable sections (xl SECTIONs).
-;				Placement comes from src/layout.inc
+;				Placement comes from build/gen/layout.inc
+;				(tools/layout.py); each visit prints SECVISIT/SECLEAVE
+;				with its addresses (tools/enginecheck.py)
 ;	  %ds(n)		reserve n bytes (skip in RAM, zero-fill in ROM)
-;	  %align_pad(p,n,o)	GSU cache-line alignment: emit p pad bytes
-;				(the pad is kept current by tools/fixup.py,
-;				an assert checks it)
+;	  %align_pad(n,o)	GSU cache-line alignment
+;	  %cached(name,expr)	a label that asar can not assign from labels
+;	  %cachedds(name,size,expr)  reserve <expr> items forward-referenced
+;				(the last three: values from build/gen/cached<engine>.inc,
+;				kept current by tools/fixup.py, an assert checks each)
 ;	  %<op>_i(n)		GSU "op #n" with a symbolic 4-bit immediate
 ;	  %LMS/%LM/%SMS/%SM	GSU RAM access with a complex address expr
 ;
@@ -37,16 +41,19 @@ macro section(name)
 	if stringsequal("!cur", "none") == 0
 		!{sec_!{cur}_real} #= realbase()
 		!{sec_!{cur}_pc} #= pc()
+		print "SECLEAVE !cur ",hex(pc())
 	endif
 	!cur = <name>
 	org !{sec_<name>_real}
 	base !{sec_<name>_pc}
+	print "SECVISIT <name> ",hex(pc())
 endmacro
 
 macro section_close()
 	if stringsequal("!cur", "none") == 0
 		!{sec_!{cur}_real} #= realbase()
 		!{sec_!{cur}_pc} #= pc()
+		print "SECLEAVE !cur ",hex(pc())
 	endif
 	!cur = none
 	base off
@@ -64,18 +71,50 @@ endmacro
 ;
 ;	>>>   GSU CACHE ALIGNMENT   <<<
 ;
-;	align n,o : pad until (pc % n) == o.  The pad count is stored in the
-;	source (asar can not size data from forward references); the assert
-;	verifies it.  tools/fixup.py (run by tools/build.sh) rewrites stale
-;	pads after GSU code changes.
+;	align n,o : pad until (pc % n) == o.  asar can not size data from
+;	forward references, so the pad count is cached: the pads are numbered
+;	in assembly order, pad k's count is !c_padk (build/gen/cached<engine>.inc,
+;	none: 0) and the assert verifies it.  tools/fixup.py (run by
+;	tools/build.sh) recomputes the cache until it is current.
 ;
-macro align_pad(pad, n, o)
-	if <pad> > 0
-		fillbyte $00
-		fill <pad>
+!__padn = 0
+macro align_pad(n, o)
+	!__padn #= !__padn+1
+	if defined("c_pad!__padn")
+		if !{c_pad!__padn} > 0
+			fillbyte $00
+			fill !{c_pad!__padn}
+		endif
 	endif
 	!__alignpc #= pc()
 	assert (!__alignpc-(<o>))%<n> == 0, "GSU align pad out of date (tools/fixup.py)"
+endmacro
+
+;
+;	>>>   CACHED VALUES   <<<
+;
+;	asar does not allow label math in label assignments (NAME = OTHER+4)
+;	nor sizes from forward references, so these take the value cached in
+;	build/gen/cached<engine>.inc (!c_<name>, none: 0) and assert that it
+;	is <expr>; tools/fixup.py keeps the cache current.
+;
+macro cached(name, expr)
+	if defined("c_<name>")
+		<name> = !{c_<name>}
+	else
+		<name> = 0
+	endif
+	assert (<name>&$FFFFFF) == ((<expr>)&$FFFFFF), "cached constant <name> is stale (tools/fixup.py)"
+endmacro
+
+macro cachedds(name, size, expr)
+	if defined("c_ds_<name>")
+		!__dsn = !{c_ds_<name>}
+	else
+		!__dsn = 0
+	endif
+	%ds(!__dsn*<size>)
+	assert !__dsn == (<expr>), "cached ds size <name> is stale (tools/fixup.py)"
 endmacro
 
 ;

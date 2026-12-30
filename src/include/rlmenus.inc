@@ -52,3 +52,24 @@ includeonce
 	!rlmkd #= !rlmkd+2
 	rlmkdCode = !rlmkd	; KeyCode-1
 	!rlmkd #= !rlmkd+2
+
+
+;
+;	* * * * * * *       MENU MAP       * * * * * * *
+;
+;	A menu's map is BG2 over the views, rows 4-17, built in MenuDeCompBuffer
+;	(rlram3.asm) and copied to vmMENUMAP.  The buffer holds the views' 18
+;	rows (split screen: BG2 rows 2-19, the menu's from its row 2; one player:
+;	rows 0-17, the menu's from its row 4): the menu's blank in the rest (the
+;	game's overlay there would show the menu's characters as garbage).
+;
+	RLMenuCharY = RLViewsCharY-RLStatCharY	; A menu's rows (14)
+	RLMenuBufCharY = RLViewsCharY	; The buffer's rows
+	RLMenuRow = 4-select(!HUDBARS,RLHudCharY,0)	; The menu's first row in the buffer (split screen: 2, one player: 4)
+	assert RLMenuRow >= 0 && RLMenuRow+RLMenuCharY <= RLMenuBufCharY, "the menu map: its 14 rows are not within the views' rows"
+	if !HUDBARS	; (split screen)
+	RLMenuHDMAViews = RLViewsPixY	; The menu HDMA's lines on the views (rlmenus.asm), from their top
+	else	; (one player)
+	RLMenuHDMAViews = RLVIntBottom-RLStatPixY	;  (one player: from the screen's top)
+	endif
+	vmMENUMAP = vmMAP2+((4-RLMenuRow)*32)	; The buffer's VRAM address
