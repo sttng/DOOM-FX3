@@ -1,0 +1,12 @@
+{
+ "_comment": "both engines in one ROM (tools/layout.py MERGED=1, tools/merge.py): 'private': data sections each engine has its own of (glob patterns; code and sections of other sizes are anyway); 'engine0': fixed sections only the one-player engine's copy of is kept (the reset vector)",
+ "private": [
+  "CHEATS",
+  "RUMBLE",
+  "_MOBJECTDATA",
+  "SCORENAME_DATA"
+ ],
+ "engine0": [
+  "VECTORS1"
+ ]
+}

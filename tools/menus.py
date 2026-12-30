@@ -47,10 +47,22 @@ EpisodeMenu.png in the PNG directory, if there is one, patches the converted
 episode menu the same way.  The other menus and the title stay as they are.
 
   python3 tools/menus.py retouch [--data DATA] [--png tools/menus]
+
+dm: the pause menu's New Game menus (tools/build.sh, every build): "New Game:"
+Single Player / Multiplayer, "Multiplayer:" Cooperative / Deathmatch,
+"Deathmatch:" No monsters / With monsters and "Which Level?" (the level line in
+the slot font is written by the game), put together from letters of the
+cartridge's skill, episode and pause menus (DATA/RLART.fx3/COMP; else
+DATA/RLDATA/COMP; the capital P: the small p two lines taller).  Writes
+NewGameMenu.def0/.map0, MPMenu.map0 and DMMenu.map0 (NewGameMenu's tiles),
+LevelMenu.def0 (SlotMenu.def0's tiles first) and LevelMenu.map0 to
+DATA/RLDATA/COMP.
+
+  python3 tools/menus.py dm [--data DATA]
+
 ls: the pause menu after the level select cheat (tools/build.sh, every build):
 the data set's pause menu with "Which Level?" (dm letters) after Load Game, the
-eight lines evenly spaced; and the level select menu (LevelMenu: "Which
-Level?", the level line in the slot font written by the game).  Writes
+eight lines evenly spaced; and the level select menu (LevelMenu, as dm).  Writes
 PauseMenuLS.def0/.map0, menusls.inc (the lines' cursor y, the tiles around the
 On/Off glyphs per On/Off combination), LevelMenu.def0/.map0 to
 DATA/RLDATA/COMP.
@@ -390,8 +402,10 @@ def retouch(data, pngdir):
         n = patch((('EpisodeMenu', 'EpisodeMenu'),), out, out, pal, pngdir)
         print('menus retouch: episode menu from %s (%d tiles changed)' % (pngdir, n))
 
-# ---------------------------------------------------------------- letters
-# "Which Level?" (ls: the pause menu after the level select cheat, its level select).
+
+# ---------------------------------------------------------------- dm
+# the pause menu's New Game: Single Player / Multiplayer, Cooperative / Deathmatch,
+# a deathmatch's No monsters / With monsters (after the skill) and the level select.
 # Letters of the cartridge menus (SkillMenu "Choose Skill Level:", "I'm too young
 # to die", ...; EpisodeMenu "Which Episode?", ...; the cartridge-style PauseMenu
 # "New Game"): (menu, its line's top row, bright core columns x0..x1 exclusive);
@@ -462,6 +476,40 @@ def level_menu(data, word):
     open(os.path.join(out, 'LevelMenu.def0'), 'wb').write(sc.compress(b''.join(lt.tiles)))
     open(os.path.join(out, 'LevelMenu.map0'), 'wb').write(sc.compress(struct.pack('<%dH' % len(lvw), *lvw)))
     return len(lt.tiles)
+
+
+def dm(data):
+    out = os.path.join(data, 'RLDATA', 'COMP')
+    src, art, word = dm_art(data)
+
+    def menu(lines):
+        img = np.zeros((14 * 8, 256), np.uint8)
+        for y, text in zip(DM_TOPS, lines):
+            if text.startswith('New Game'):         # the pause menu's "New Game" line
+                t = PAUSE_TOP['new']
+                ng = art['P'][t:t + 12, DM_X:137]
+                blit(img, ng, DM_X, y)
+                word(img, y, DM_X + ng.shape[1] - 2, text[8:])
+            else:
+                word(img, y, DM_X, text)
+        return img
+
+    t = Tiler()
+    ngw = t.map_image(menu(('New Game:', 'Single Player', 'Multiplayer')))
+    mpw = t.map_image(menu(('Multiplayer:', 'Cooperative', 'Deathmatch')))
+    dmw = t.map_image(menu(('Deathmatch:', 'No monsters', 'With monsters')))
+    if len(t.tiles) > 256:
+        sys.exit('NewGameMenu.def0: %d tiles (max 256)' % len(t.tiles))
+
+    def wr(name, blob):
+        open(os.path.join(out, name), 'wb').write(sc.compress(blob))
+    wr('NewGameMenu.def0', b''.join(t.tiles))
+    wr('NewGameMenu.map0', struct.pack('<%dH' % len(ngw), *ngw))
+    wr('MPMenu.map0', struct.pack('<%dH' % len(mpw), *mpw))
+    wr('DMMenu.map0', struct.pack('<%dH' % len(dmw), *dmw))
+    # the level select: the slot menu's tiles first (its font, rlmenus.asm _RLSlotFontTable)
+    n = level_menu(data, word)
+    print('menus dm: New Game/Multiplayer/Deathmatch menus %d tiles, level select %d (from %s)' % (len(t.tiles), n, src))
 
 
 # ---------------------------------------------------------------- ls
@@ -593,11 +641,15 @@ def main():
     r = sub.add_parser('retouch', help='put in the hand-retouched tools/menus/*.png')
     r.add_argument('--data', default=os.path.join(HERE, '..', 'data'))
     r.add_argument('--png', default=os.path.join(HERE, 'menus'))
-    l = sub.add_parser('ls', help='the pause menu with Which Level? (the level select cheat) and its level select menu (tools/build.sh)')
+    d = sub.add_parser('dm', help='the pause menu\'s New Game / Multiplayer / Deathmatch / level select menus (tools/build.sh)')
+    d.add_argument('--data', default=os.path.join(HERE, '..', 'data'))
+    l = sub.add_parser('ls', help='the pause menu with Which Level? (the level select cheat) and the level select menu (tools/build.sh)')
     l.add_argument('--data', default=os.path.join(HERE, '..', 'data'))
     a = ap.parse_args()
     if a.cmd == 'build':
         build(a.data, a.wad, a.png)
+    elif a.cmd == 'dm':
+        dm(a.data)
     elif a.cmd == 'ls':
         ls(a.data)
         level_menu(a.data, dm_art(a.data)[2])

@@ -9,6 +9,7 @@
 #   MESEN_RAM=random|ones          power-on RAM (default zeros)
 #   MESEN_HIDE=<1234s>             layers not drawn (BG1-BG4, sprites)
 #   MESEN_PORT1_MOUSE, MESEN_PORT2_MOUSE, MESEN_PORT2_PAD   controllers (default: a joypad in port 1)
+#   MESEN_WAV=<file>               the sound output to a .wav file
 #   MESEN_GSU_PROF=<file>          GSU cycles per instruction address (tools/test/gsuprof.py)
 #   MESEN_GSU_STATS=<file>         GSU cycles and pixel cache flushes (JSON)
 #   MESEN_GSU_IDLE=<file>          GSU time running / stopped / waiting for ROM / for RAM, in master

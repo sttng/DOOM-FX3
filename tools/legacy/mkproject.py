@@ -9,9 +9,9 @@ src/layout.inc (section placement), tools/sections.json, src/macros.inc (the
 repository's) and doom.asm (master file).
 
 Legacy: it created the first version of this tree, which has been edited by
-hand since (doom.asm now uses norom and src/layout_end.inc; tools/layout.py
-writes src/layout.inc).  Do not run it on this repository: it replaces
-src/engine, src/include, src/rlmus and tools/sections.json."""
+hand since (doom.asm now uses norom; tools/layout.py writes build/gen/layout.inc
+and layout_end.inc).  Do not run it on this repository: it replaces src/engine,
+src/include, src/rlmus and tools/sections.json."""
 import os, sys, json, shutil, subprocess, re
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))

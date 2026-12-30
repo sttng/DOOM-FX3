@@ -108,13 +108,13 @@
   "real": 4194304,
   "pc": 7341056
  },
- "RAM7C0": {
+ "RAM7S0": {
   "kind": "fixed",
   "ram": true,
   "code": false,
   "home_file": 0,
   "real": 4194304,
-  "pc": 7342208
+  "pc": 7341632
  },
  "RAM7C1": {
   "kind": "fixed",
@@ -148,6 +148,14 @@
   "real": 4194304,
   "pc": 7347328
  },
+ "RAM7S4": {
+  "kind": "fixed",
+  "ram": true,
+  "code": false,
+  "home_file": 0,
+  "real": 4194304,
+  "pc": 7346752
+ },
  "RAM7C5": {
   "kind": "fixed",
   "ram": true,
@@ -171,6 +179,14 @@
   "home_file": 0,
   "real": 4194304,
   "pc": 7351168
+ },
+ "RAM7S7": {
+  "kind": "fixed",
+  "ram": true,
+  "code": false,
+  "home_file": 0,
+  "real": 4194304,
+  "pc": 7350592
  },
  "RAM7D": {
   "kind": "fixed",
@@ -2285,5 +2301,26 @@
   "ram": false,
   "code": false,
   "home_file": 2069486
+ },
+ "PSPRDATA": {
+  "kind": "reloc",
+  "ram": false,
+  "code": false,
+  "home_file": 1736704,
+  "real": 5931008,
+  "pc": 5931008,
+  "file": 1736704
+ },
+ "ENGINE_GSUCODE2": {
+  "kind": "reloc",
+  "ram": false,
+  "code": true,
+  "home_file": 2031616
+ },
+ "ENGINE_GSUDATA": {
+  "kind": "reloc",
+  "ram": false,
+  "code": false,
+  "home_file": 2031616
  }
 }

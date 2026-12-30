@@ -56,6 +56,9 @@ local rinputs = {%(rinputs)s}
 local cur = {}
 local mcur = {}
 local minputs = {%(minputs)s}
+local p2 = %(p2)s
+local p2cur = {}
+local p2inputs = {%(p2inputs)s}
 local mport = %(mport)d
 local shots = {%(shots)s}
 local menus = {%(menus)s}
@@ -95,6 +98,7 @@ local function hashfb()
   return h
 end
 local function rw(a) return emu.read(a, emu.memType.gsuWorkRam) + emu.read(a + 1, emu.memType.gsuWorkRam) * 256 end
+if %(pace)d ~= 0 then
 emu.addMemoryCallback(function(addr, value)
   -- (addr & $FFFF: Mesen passes the CPU address, e.g. $01:06FE through a WRAM mirror,
   --  MesenCE the WRAM offset; FPSCount/VBlankTotal are below $2000)
@@ -104,6 +108,7 @@ end, emu.callbackType.write, %(fps)d, %(fps)d + 1, emu.cpuType.snes, emu.memType
 emu.addMemoryCallback(function(addr, value)
   return (rendered * 3) %% 256
 end, emu.callbackType.write, %(vbt)d, %(vbt)d, emu.cpuType.snes, emu.memType.snesWorkRam)
+end
 if %(level)d >= 0 then
   local function forcelvl(addr, value)
     if rendered == 0 then
@@ -131,6 +136,7 @@ emu.addMemoryCallback(function(addr, value)
     rendered = rendered + 1
     if rinputs[rendered] ~= nil then cur = rinputs[rendered] end
     if minputs[rendered] ~= nil then mcur = minputs[rendered] end
+    if p2inputs[rendered] ~= nil then p2cur = p2inputs[rendered] end
     if shots[rendered] then pending = rendered end
     if menus[rendered] ~= nil then mseq = menus[rendered]; mstart = frame + 1; cur = {} end
     if dumps[rendered] then
@@ -192,6 +198,7 @@ emu.addEventCallback(function()
   end
   emu.setInput(cur, 0)
   if mport >= 0 then emu.setInput(mcur, 0, mport) end  -- (this Mesen reads the port from the 3rd argument)
+  if p2 then emu.setInput(p2cur, 0, 1) end  -- (split screen) player 2's joypad in port 2
 end, emu.eventType.inputPolled)
 emu.addEventCallback(function()
   frame = frame + 1
@@ -247,7 +254,7 @@ def run(a):
                  'menus': parse_menus(a.menu),
                  'dumps': ','.join('[%d]=true' % int(x) for x in a.dump.split(',') if x),
                  'execdumps': ','.join('%s=%d' % (n, syms[n]) for n in a.dump_at.split(',') if n),
-                 'fps': syms['FPSCount'] & 0xFFFF, 'vbt': syms['VBlankTotal'] & 0xFFFF,
+                 'pace': 0 if a.nopace else 1, 'fps': syms['FPSCount'] & 0xFFFF, 'vbt': syms['VBlankTotal'] & 0xFFFF,
                  'framedone': syms['FrameDone'] & 0xFFFF,
                  'mobj': syms['_RLMObjects'] & 0xFFFF, 'nmobj': 100,
                  'secd': syms['_RLSectorData'] & 0xFFFF, 'nsec': 205,
@@ -255,7 +262,7 @@ def run(a):
                  'ox': 0x08, 'oy': 0x0C, 'oa': 0x14,
                  'health': syms['PlayerHealth'] & 0xFFFF,
                  'shots': ','.join('[%d]=true' % int(x) for x in a.shots.split(',') if x),
-                 'nframes': a.frames, 'skill': a.skill, 'skilladdr': syms['_SkillLevel'] & 0xFFFF, 'minputs': parse_mouse(a.mouse), 'mport': (0 if a.mouse_port == 1 else 1) if a.mouse else -1, 'level': a.level, 'lvl': syms['Level'] & 0xFFFF, 'maxframes': a.frames * 8 + 3000,
+                 'nframes': a.frames, 'skill': a.skill, 'skilladdr': syms['_SkillLevel'] & 0xFFFF,  'minputs': parse_mouse(a.mouse), 'p2': 'true' if a.input2 else 'false', 'p2inputs': lua_tbl(parse_input(a.input2)['r']), 'mport': (0 if a.mouse_port == 1 else 1) if a.mouse else -1, 'level': a.level, 'lvl': syms['Level'] & 0xFFFF, 'maxframes': a.frames * 8 + 3000,
                  'prof': 'true' if a.profile else 'false',
                  'watch': ','.join(str(syms[n] & 0xFFFF) for n in a.watch.split(',') if n), 'pfrom': a.profile_from}
     if a.lua:   # extra probes: the script sees the test's locals (out, frame, rendered, r8, rw)
@@ -264,6 +271,8 @@ def run(a):
     env = dict(os.environ, MESEN_GSU_CLOCK=str(a.gsuclock))
     if a.mouse:
         env['MESEN_PORT%d_MOUSE' % a.mouse_port] = '1'
+    if a.input2:
+        env['MESEN_PORT2_PAD'] = '1'
     # battery RAM (save games) from an earlier run must not leak into this one
     srm = os.path.join(os.environ.get('MESEN_HOME', '/tmp/mesenhome'), 'Saves',
                        os.path.splitext(os.path.basename(a.rom))[0] + '.srm')
@@ -308,6 +317,7 @@ if __name__ == '__main__':
     ap.add_argument('rom', nargs='?')
     ap.add_argument('--out'); ap.add_argument('--frames', type=int, default=600)
     ap.add_argument('--input', default=''); ap.add_argument('--sym')
+    ap.add_argument('--input2', default='', help="(split screen) player 2's joypad in port 2, per rendered frame: 'r<f>:<buttons>[@hold]'")
     ap.add_argument('--shots', default='', help='rendered frame numbers to screenshot (shot_NNNN.png)')
     ap.add_argument('--timeout', type=int, default=600)
     ap.add_argument('--lua', help='Lua file appended to the test script (extra probes)')
@@ -323,6 +333,7 @@ if __name__ == '__main__':
     ap.add_argument('--profile', type=int, default=0, help='count GSU instructions per routine, print the top N')
     ap.add_argument('--profile-from', type=int, default=20, help='first rendered frame to profile')
     ap.add_argument('--level', type=int, default=-1, help='force the starting level number')
+    ap.add_argument('--nopace', action='store_true', help='real time step (no pinned FPSCount: runs differ between builds)')
     ap.add_argument('--gsuclock', type=int, default=1000, help='GSU clock in %% (fast => frame pacing identical between builds)')
     a = ap.parse_args()
     if a.compare: sys.exit(compare(*a.compare))

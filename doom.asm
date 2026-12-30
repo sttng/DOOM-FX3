@@ -4,13 +4,28 @@
 ;
 ;	make (tools/build.sh: layout, fixup, then asar -I. doom.asm build/doom.sfc)
 ;
-norom			; sections are placed by file offset (src/layout.inc)
+norom			; sections are placed by file offset (build/gen/layout.inc, tools/layout.py)
 warnings disable Wfeature_deprecated
 math pri on			; operator precedence
 math round on			; integer math (as the original xa assembler)
 
+!SPLIT ?= 1			; 1: the split screen engine, 0: the one-player (FX3) engine (tools/build.sh)
+!MERGED ?= 0			; 1: both engines in one ROM, this one assembled for its place there (tools/build.sh)
+assert !MERGED || !SPLIT == 0, "the split screen engine is only built into the ROM with both engines (MERGED=1)"
+;
+;	What the split screen engine has that the one-player engine has not.  A
+;	condition on the engine names its reason; !SPLIT itself only where it is
+;	the engine that matters (the handover, the title, whose save a slot
+;	holds).  The four go together: they are not built one without the others.
+;
+!TWOVIEWS #= !SPLIT		; two views a frame: view 2's phases, half-thirds, a pool of visible objects per view
+!TWOPLAYERS #= !SPLIT		; a second player: its controller, inventory and turn; co-op and deathmatch
+!HUDBARS #= !SPLIT		; a 12-line status bar per player (icons, no face) above and below the views
+!FXWEAPON #= !SPLIT		; the weapons drawn into the views by the FX (no weapon sprites)
+
 incsrc "src/macros.inc"
-incsrc "src/layout.inc"
+incsrc "build/gen/cached!SPLIT.inc"	; values asar can not compute in place (tools/fixup.py)
+incsrc "build/gen/layout.inc"
 
 incsrc "src/engine/monitor.asm"
 incsrc "src/engine/bank00.asm"
@@ -91,6 +106,9 @@ incsrc "src/engine/rltraceo2.asm"
 incsrc "src/engine/rltraceo3.asm"
 incsrc "src/engine/rlmisc.asm"
 incsrc "src/engine/rlmisc2.asm"
+if !TWOPLAYERS	; (split screen)
+incsrc "src/engine/rlsplit.asm"
+endif
 incsrc "src/engine/rllines.asm"
 incsrc "src/engine/rlsectors.asm"
 incsrc "src/engine/rlsound.asm"
@@ -110,9 +128,15 @@ incsrc "src/engine/rldrawf2.asm"
 incsrc "src/engine/rldrawo.asm"
 incsrc "src/engine/rldraw.asm"
 incsrc "src/engine/rldraw2.asm"
+if !FXWEAPON	; (split screen)
+incsrc "src/engine/rldrawp.asm"
+endif
 incsrc "src/engine/rlwalls.asm"
 incsrc "src/engine/rltextures.asm"
 incsrc "src/engine/rlimages.asm"
+if !FXWEAPON	; (split screen)
+incsrc "src/engine/rlpspr.asm"
+endif
 incsrc "src/engine/rlcolour.asm"
 incsrc "src/engine/rlrgb.asm"
 incsrc "src/engine/rltext.asm"
@@ -124,6 +148,9 @@ incsrc "src/engine/objdata.asm"
 incsrc "src/engine/objdata2.asm"
 incsrc "src/engine/objdata3.asm"
 incsrc "src/engine/exmy.asm"
+if !MERGED	; (both engines in one ROM)
+incsrc "src/engine/handover.asm"	; (first in INIT: the other engine's way in)
+endif
 incsrc "src/engine/init.asm"
 incsrc "src/engine/snes.asm"
 incsrc "src/engine/sys.asm"
@@ -162,5 +189,5 @@ incsrc "src/engine/rev.asm"
 ;	section end positions, used by tools/layout.py
 ;
 if defined("PRINT_LAYOUT")
-	incsrc "src/layout_end.inc"
+	incsrc "build/gen/layout_end.inc"
 endif

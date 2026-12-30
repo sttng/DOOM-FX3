@@ -11,6 +11,7 @@
 #include <sstream>
 #include <iostream>
 #include "Shared/Emulator.h"
+#include "Shared/Audio/SoundMixer.h"
 #include "Shared/EmuSettings.h"
 #include "Shared/SettingTypes.h"
 #include "Shared/DebuggerRequest.h"
@@ -67,6 +68,7 @@ int main(int argc, char** argv)
 	}
 	if(getenv("MESEN_GSU_CLOCK")) snesCfg.GsuClockSpeed = atoi(getenv("MESEN_GSU_CLOCK"));
 	if(!emu->LoadRom(VirtualFile(argv[1]), VirtualFile())) { std::cerr << "load failed\n"; return 3; }
+	if(getenv("MESEN_WAV")) emu->GetSoundMixer()->StartRecording(getenv("MESEN_WAV"));	// the sound output to a .wav file
 	std::ifstream f(argv[2]); std::stringstream ss; ss << f.rdbuf();
 	{
 		auto dbg = emu->GetDebugger(true);

@@ -9,7 +9,9 @@ DOOM-FX engine includes:
   RLDATA/IMAGES/IMAGES.TBL, IMAGES.DAT     (rlimages.asm)
   RLDATA/WALLIMG/BANKxx.DEF                (rlwallimgdef0/1.asm; banks $01-$0D,$18-$1F)
   RLDATA/COLOUR/COLOURMAPS                 (rlcolour.asm, 33*256 bytes)
-  RLDATA/COLOUR/BASERGB.RGB                (rlrgb.asm, 14 palettes * 256 * BGR555)
+  RLDATA/COLOUR/BASERGB.RGB                (14 palettes * 256 * BGR555; rlrgb.asm uses
+                                            the first: the hit, pickup, berserk and
+                                            radiation suit palettes are colour maths)
 
 DATA FORMATS (identical in the DOOM-FX engine and in FX3 "Reality Engine 2")
 ----------------------------------------------------------------------------

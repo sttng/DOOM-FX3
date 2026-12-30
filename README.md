@@ -1,4 +1,4 @@
-# DOOM for the SNES: FX3 (Super FX 3)
+# DOOM for the SNES — FX3 (Super FX 3)
 
 SNES **DOOM** rebuilt from the 1995 [`DOOM-FX`](https://github.com/RandalLinden/DOOM-FX)
 source (Randy Linden's "Reality Engine") with [`asar`](https://github.com/RPGHacker/asar),
@@ -7,13 +7,71 @@ for the **FX3**, the Super FX of *The Ultimate DOOM* cartridge: cart type
 It runs on the sd2snes / FXPak Pro FX3 core (`fpga_gsu3`) and in MesenCE's
 FX3 mode. It adds the content and fixes of The Ultimate DOOM cartridge, and
 the same engine builds DOOM II, TNT: Evilution and Plutonia from their WADs,
-and a 2 MB ROM of the shareware DOOM.
+and a 2 MB ROM of the shareware DOOM. Each ROM holds the one-player game and
+a two-player split screen.
 
 > **No game data is included.** The build makes it from your own FX3
 > *The Ultimate DOOM* cartridge dump and your WADs. The repository only holds
 > retouched menu art (`tools/menus/`), the shareware title picture
 > (`tools/title/`), reworked skies (`tools/skies/`) and the cartridge's
 > music driver as source (`src/spc700/`).
+
+## One player or two
+
+New Game (title or pause menu) asks **Single Player** or **Multiplayer**;
+Multiplayer asks **Cooperative** or **Deathmatch**. Then the skill (and the
+episode in the DOOM games); a deathmatch then asks "No monsters" or "With
+monsters" and the level. The ROM holds two engines: the one-player game (the
+FX3 line's, playing as it does) and the split screen. The game changes
+between them only through New Game; the choices, Music, Sounds and Rumble
+go along. The power-on title is the one-player engine's; the split screen's
+end of the game goes back to it.
+
+## Two players, split screen
+
+Controller 1 plays the top view, controller 2 the bottom one.
+
+* **Screen:** two stacked 216×72 views; player 1's status bar above them,
+  player 2's below, 12 lines each: ammo, health and armor in the
+  intermission's digits, each after an icon from the WAD's sprites (the
+  clip, the medikit, the green armor), the current weapon's picture in the
+  face box, keys; `tools/hudnums.py`. Each view shows its player's
+  weapon at half size, drawn by the FX3. The colour effects are each
+  player's own on its half, view and status bar (switched in the blank
+  between the views).
+* **Co-op:** the monsters go after both players; each player sees the other
+  (DOOM's marine sprite in front, side and back views: walking, shooting,
+  flinching when hit, dying);
+  a key either player picks up is both players'. A dead player presses Use
+  to start again at its start spot with a pistol and 50 bullets; the level
+  goes on.
+* **Per player:** messages, auto-aim, automap (Select), inventory,
+  invulnerability (the view in inverted grey, as on the cartridge).
+  Player 2 keeps its inventory from level to level; a player 2 that is dead
+  at the exit starts the next level with the new-player kit.
+* **Shared:** either Start pauses, either controller works the menus.
+  Sounds play at the volume of the nearer player. Lifts and doors check
+  both players (a closing door goes back up on either).
+* **Saves** hold player 1's inventory; a loaded game gives player 2 the same.
+  A save loads only in the game it was made in: the one-player game lists a
+  split-screen save as MULTIPLAYER SAVE, the split screen a one-player save
+  as SINGLE PLAYER SAVE.
+* **Speed:** E1M1 runs at about 18–20 fps at the FX3's clock (MesenCE),
+  close to the one-view game.
+* **Intermission:** kills, items and secrets of both players together.
+* **Deathmatch** (level select: Up/Down one level, Left/Right nine; the maps
+  in the ROM only), as DOOM's:
+  a frag for killing the other player (shots, rockets and their blasts;
+  shown in the status bar where the keys were, after the menu's skull, and
+  on the intermission);
+  a dead player presses Use to come back at a random deathmatch start (the
+  level's own, at least 96 units from the other player; the player starts
+  when the level has none) with a pistol and 50 bullets; the level's
+  weapons stay where they are (a player who has the weapon cannot take
+  it; ones the monsters drop go); no keys. The level ends at its exit.
+  A game saved in a deathmatch loads as co-op.
+* **Not in the split screen:** the mouse (port 2 is player 2's joypad), the
+  face in the status bar.
 
 ## Building a ROM
 
@@ -62,7 +120,17 @@ targets, and how to convert or restore single parts, are in
 * **As on the PC:** falling, Nightmare (respawning, fast monsters, double
   ammo), a start screen like the PC's start-up log, joypad plus mouse.
 * **Music** converted from each game's WAD.
+* **Streamed sounds** (four slots): a slot is free when its sound has ended
+  (the cartridges held it a fixed 64 VBlanks), a sound already playing is
+  not restarted in its first 9 VBlanks, and a new sound takes the slot of a
+  quieter one when none is free (the cartridges dropped it). Their samples
+  are copied from the ROM only while the FX3 is stopped.
 * **Faster** renderer (*Engine limits and speed*).
+* **Colour effects** (a red flash when hit, a gold flash on a pickup, red
+  while berserk, green with the radiation suit) added to the view and the
+  status bar with the SNES colour maths instead of palette swaps, the same
+  code in both engines; the weapon and the face (sprites) keep their
+  colours.
 
 ### Fixes
 
@@ -164,6 +232,11 @@ and Plutonia MAP06, 09, 11, 13, 18, 25, 26 and 27 fit only because of it.
 | `$200000-$2FFFFF` | `$60-$6F` (also FX) | map data and other FX data that do not fit the first 2 MB; from the top down, CPU-only data that does not fit the last MB (`$E0-$EF`) |
 | `$300000-$3FFFFF` | `$F0-$FF` (CPU only) | level RAM images, music, menus, pictures, weapons, status bar, save and cheat code |
 
+The two engines are assembled separately for one layout and put together:
+the data both use is there once; each engine has its own code (the split
+screen's in other banks, its FX code in a 32 KB LoROM half bank instead of
+bank 0) and the data that differs, about 110 KB more than one engine.
+
 The FX registers are at `$7000` (mirrored every `$400`). The FX3 has no FX
 IRQ and no RAM handover: when the FX stops, R15 reads 0, and the CPU polls it.
 The sd2snes / FXPak Pro firmware with FX3 support starts the FX3 core for
@@ -176,8 +249,8 @@ these cart types; classic Super FX boards and cores do not run these ROMs.
 * Per frame: 127 visible sectors; lists that would overflow leave the rest
   out for that frame instead of hanging.
 
-Frame rates in MesenCE's FX3 mode (4× the Super FX 2 clock), 600 rendered
-frames each:
+Frame rates of the one-player game (split screen: see above) in MesenCE's
+FX3 mode (4× the Super FX 2 clock), 600 rendered frames each:
 
 | game | levels | fps |
 |---|---|---|
@@ -205,7 +278,11 @@ docs/TECHNICAL.md   conversions, memory map, save format, song format, tools
 
 The first commits are the translation: with the original data it assembles
 byte for byte to the original tool chain's ROM. Later engine changes are
-marked `this port` in the source.
+marked `this port` in the source. The split screen's changes are in
+`if !TWOPLAYERS` / `!TWOVIEWS` / `!HUDBARS` / `!FXWEAPON` blocks of the same
+source (each names what the split screen has there), its own FX code in
+`rlsplit.asm` and `rldrawp.asm` (*docs/TECHNICAL.md*, *Both engines in one
+ROM*).
 
 ## Credits / licence
 

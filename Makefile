@@ -10,7 +10,8 @@
 #                        - the data set (tools/mkdata.py) -> gamedata-fx3, linked as data; the DOOM-FX
 #                          source files it needs come from tools/doomfx-src unless SRC= names another copy
 #                          (the WAD conversion rules from tools/rules; LEARN=1: learned from the cartridge)
-#   make                 - assemble build/doom.sfc (tools/build.sh)
+#   make                 - assemble build/doom.sfc (tools/build.sh): both engines, the one-player engine and
+#                          the split screen (symbols: build/doom.sym and build/doom1.sym; roms/<game>.2p.sym)
 #   make wadlevels WAD=<DOOM.WAD> [PWAD=<x.wad>] [MAPS="E1M1 E1M2"] [PROFILE=doom2]
 #                        - levels converted from a WAD (tools/wadlevels.py, tools/wad2rl.py), then build
 #                          (ZokumBSP rebuilds the nodes of every map)
@@ -160,13 +161,17 @@ define newset
 	@test -n "$(WAD)" || { echo "usage: make $(1) WAD=<the game's WAD>"; exit 1; }
 	@test -d gamedata-$(2) || { echo "gamedata-$(2) missing: run $(if $(filter fx3,$(2)),make data,make $(2)) first"; exit 1; }
 	rm -rf gamedata-$(1) && cp -a gamedata-$(2) gamedata-$(1) && ln -sfn gamedata-$(1) data
+	$(PYTHON) tools/wad2pspr.py --data data --wad "$(WAD)"	# (split screen; again in finish, after the game's palette: wadlevels.py assembles)
+	$(PYTHON) tools/hudnums.py --data data --wad "$(WAD)"	# (split screen; again in finish: StatusDM.def0 for wadlevels.py's assembly)
 endef
 define finish
 	$(PYTHON) tools/music/wad2music.py convert --data data --wad "$(WAD)"
+	$(PYTHON) tools/wad2pspr.py --data data --wad "$(WAD)"
+	$(PYTHON) tools/hudnums.py --data data --wad "$(WAD)"	# (the split screen's status bars: the intermission's digits, the WAD's icons)
 	$(foreach s,$(2),$(PYTHON) tools/skypng.py --data data --sky $(word 1,$(subst :, ,$(s))) --png $(word 2,$(subst :, ,$(s)));)
 	@mkdir -p build roms
 	bash tools/build.sh
-	cp build/doom.sfc roms/$(1).sfc && cp build/doom.sym roms/$(1).sym
+	cp build/doom.sfc roms/$(1).sfc && cp build/doom.sym roms/$(1).sym && cp build/doom1.sym roms/$(1).2p.sym
 	@echo "-> roms/$(1).sfc"
 endef
 # DOOM-FX: the middle textures of two-sided lines drawn masked, as on the PC (the cartridge had none)
