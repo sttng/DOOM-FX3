@@ -1,9 +1,9 @@
 # DOOM-FX: technical notes
 
-Details behind the [README](../README.md): the build, how the data is
-converted, the DOOM II and shareware sets, the engine's limits and
-speed-ups, the FX3, the memory map, save games, the music driver and
-song format and the tools.
+Details behind the [README](../README.md): the build, both engines in one
+ROM, the split screen, how the data is converted, the DOOM II and shareware
+sets, the engine's limits and speed-ups, the FX3, the memory map, save
+games, the music format and the tools.
 
 ## Build
 
@@ -27,10 +27,231 @@ products, which the BLAS rounds differently with the CPU's vector
 instructions.
 
 `tools/build.sh` assembles the music driver (`music/drvasm.py`), places the
-ROM sections and refreshes the cached constants until stable (`layout.py`,
+ROM sections and refreshes the cached values until stable (`layout.py`,
 `fixup.py`), writes the build id for save games, checks the graphics limits
-(`gfxlimits.py`), assembles, then `romcheck.py` pads the ROM to 2 or 4 MB
-and sets the header and checksum.
+(`gfxlimits.py`) and the two engines' sections (`enginecheck.py`),
+assembles, then `romcheck.py` pads the ROM to 2 or 4 MB and sets the header
+and checksum. The build id is a CRC of the CPU's and the FX's sources, the
+generated layout and the level list; the sound CPU's code (`src/spc700/`)
+is not part of it.
+
+## Both engines in one ROM
+
+The one-player engine (the FX3 line's) and the split screen are one source.
+Where they differ the code is `if !<flag> ; (split screen)`, `else ; (one
+player)`, `endif`, always in that order (`if !<flag> == 0` for code only the
+one-player engine has, `if !MERGED` for the ROM with both). The flag names
+what the split screen has there, all four set from `!SPLIT` in `doom.asm`
+(they are not built one without the others):
+
+| Flag | The split screen's |
+|---|---|
+| `!TWOVIEWS` | second view: its phases, the half-thirds, a pool of visible objects per view |
+| `!TWOPLAYERS` | second player: controller, inventory, turn; co-op and deathmatch |
+| `!HUDBARS` | status bars (12 lines a player, icons) for the one status bar with the face |
+| `!FXWEAPON` | weapons drawn into the views by the FX (no weapon sprites) |
+
+`!SPLIT` itself is left where the engine as such matters (the handover, the
+title, whose save a slot holds). A value that differs is
+`select(!<flag>,<split screen>,<one player>)`, or a constant
+defined for both (`RLViewsCharY`, the views'
+rows: 18 in both; `RLStatOAMs`; the menu map's `RLMenuRow`). The split
+screen's own FX code is in `rlsplit.asm` (view 2, the players' turns) and
+`rldrawp.asm` (the weapon). `doom.asm` takes `!SPLIT` and `!MERGED`
+(`build.sh`: `SPLIT=`, `MERGED=`, default `MERGED=1`).
+
+* **Build** (`MERGED=1`): `layout.py` measures both engines and places every
+  section. A section both assemble alike is placed once; code, data of
+  another size and the sections in `tools/merged.json` are each engine's
+  own. The one-player engine's code keeps its home banks; the split
+  screen's moves, a bank's sections together (16-bit calls), to other
+  banks, and its FX code, fixed in bank 0 for the one-player engine, to a
+  free 32 KB LoROM half bank (the CPU sets the FX's program bank to it).
+  `build/gen/layout.inc` then has `if !SPLIT` blocks, and
+  `!xsec<engine>_<section>_cpu` of every engine's own section for both
+  engines. Both engines are
+  assembled (`build/doom0.sfc`, `build/doom1.sfc`, symbols `.sym` alike) and
+  `merge.py` puts engine 1's own sections into engine 0's ROM, after
+  checking that every shared section is the same in both and that nothing
+  overlaps. `build/doom.sym` (`roms/<game>.sym`) is the one-player engine's,
+  `build/doom1.sym` (`roms/<game>.2p.sym`) the split screen's.
+* **Section checks** (`enginecheck.py`, the build stops on a problem): before
+  assembling, every block on one of these flags must leave the same section
+  current in both engines (a `%section()` in one branch needs the same in
+  the other); after it, from the symbols and the `SECVISIT`/`SECLEAVE` lines `%section`
+  prints (`build/asar<engine>.log`): every label both engines have is in the
+  same section in both (RAM sections aside), FX code is in code sections
+  (`sections.json`), and every `iwt r15` jump stays in the bank of the code
+  it is in (the FX's program bank does not change): FX code left in a data
+  section by a switch one engine makes is out of the FX's reach. The RAM
+  variables both engines have are at the same addresses (*RAM* below).
+* **Handover** (`handover.asm`): New Game in either engine's title or pause
+  menus may choose the other engine's game. `HandoverNewGame` writes the
+  choices (mode, skill, first level, the level select's entry, Music /
+  Sounds / Rumble, the sound driver's command serial number) to the battery
+  RAM after the save games' header (`$71:D020`) and jumps to the other
+  engine's `HandoverIn`, the start of its `INIT` section. That sets the
+  machine up as a reset does but keeps the sound driver running (the same
+  driver in both), then starts the game (`rage.asm` `RAGEHandover`). The
+  split screen's end of the game hands over to the one-player title
+  (`HandoverTitle`). Without a handover under way, `HandoverIn` resets.
+* **Saves** have one header for both engines (one build id); bit 7 of a
+  slot's skill byte marks a split-screen save, which the other engine lists
+  and does not load.
+* **Alone:** `MERGED=0 SPLIT=0` builds the one-player engine by itself. The
+  split screen is built only into the ROM with both.
+* **FX code bank 0:** both engines keep the automap's FX code
+  (`ENGINE_GSUCODE2`) and the sound, weapon and item tables
+  (`ENGINE_GSUDATA`, read through ROMB) out of it: the split screen's bank 0
+  is full.
+* **Tests:** `BOOT1` (an `asar --define` for both engines) makes a ROM that
+  powers on into the split screen, for `dettest.py` with the `.2p.sym`.
+* **RAM:** one map. A variable both engines have is at the same address in
+  both: in each RAM section they come first and what only the split
+  screen has follows (`rlram1.asm`: player 2's controller and status
+  values; `rlram7.asm` `RAM7B`: the slope table, whose size is the view's,
+  then player 2's variables). Buffers sized by the weapon's sprites hold
+  the one-player 96 in both (`RLCutSprRAM`). The FX's screen buffer is 9
+  columns of 20 characters: rows 18–19 of each column are free in both
+  engines (`RAM7C1`–`7`, the same variables), a split-screen view's rows
+  9–17 too (`RAM7S0`, `RAM7S4`, `RAM7S7`: view 1's visible objects, the
+  deathmatch variables, the radius damages' owners). The wall band buffer
+  starts at `RAMIMAGEEND` in both. `enginecheck.py` stops the build when a
+  variable both engines have is at two addresses; its `RAM_DIFFER` lists
+  the seven that are: the ends of `RAM1` and `RAM7B`, and the renderer's
+  lists behind the visible objects' pool (`_RLWallPlots`, `_RLClipRange`,
+  `_RLFloorStart`, `_RLFloors`, `_RLWalls`: 28 objects or 27, a byte per
+  line of the view).
+* **Maps:** both engines use the same VRAM layout: BG1's two maps of 22
+  rows (`vmMAP1`, `vmMAP1B`; the frame flip sets `BG1SC`) and BG2's map
+  behind the first (`vmMAP2`; the cartridge's BG2 map began at BG1's row
+  18, sharing its last four rows). A menu's map buffer
+  holds the views' 18 rows in both, the menu's 14 from row 2 (split
+  screen) or row 4 (one player), its blank in the others.
+* **The view:** the drawing code reads the view's own variables in both
+  engines: `ViewObject` (the player object, for the BSP's visibility row),
+  `ViewAutoMap`, `ViewInvul` (the invulnerability colour map) and
+  `VObjPool` (its visible objects). `_RLMisc2` sets them from the player's
+  for the frame's first view, the one player's only one (`_RLSetView`,
+  `rlmisc2.asm`); the split screen's `_RLView2` sets them again for
+  player 2's.
+* **Colour effects** (hit, pickup, berserk, radiation suit), both engines:
+  the FX works out a colour from the player's counters each frame
+  (`rlmisc.asm` `%halftint`: hit red 10 fading by 1 every 2 VBlanks, pickup
+  gold 6 over 12 VBlanks, berserk red 3, radiation suit green 3) and the
+  IRQs add it to BG1 and BG2 with colour maths (`COLDATA`; `CGADSUB` in the
+  game, the menus' own in the menus). The cartridge's 14 palettes
+  (`BASERGB.RGB`) and their animation tables are gone; the level's palette
+  is the first one, loaded once. OBJ colour maths only works on OBJ
+  palettes 4–7, so the one-player weapon and face sprites keep their
+  colours.
+* **IRQs:** top, middle and bottom in both engines. Each comes a line
+  ahead (`RLVIntTopQ`, `RLVIntMidQ`, `RLVIntBottomQ`) and WAIs for the end
+  of its line, so one held up by code with IRQs off still writes in time:
+  the top one turns the display on (`RLVIntOn`), the bottom one off
+  (`RLVIntBottom`), both at dot 270 of their line in every frame
+  (MesenCE); the middle one writes in
+  the horizontal blank after `RLVIntMid`: the split
+  screen's player 2 colour; the one-player game's sub screen without OBJ
+  for the status bar (`TS`: the weapon's lower sprites
+  sit behind the status bar's BG2 and would blend into its colour; the top
+  IRQ puts OBJ back for the see-through weapon of the invisibility). An
+  IRQ's FX start waits for the top IRQ when fewer than 5 lines are left
+  before it (`GSUStartLines`: the start's sound copies and the phase's end
+  code take up to ~2.5 lines), and the main loop's poll reads the raster
+  position with IRQs off (an IRQ handler latches it too).
+* **Streamed sounds:** a turbo sound's next block is copied from the ROM to
+  WRAM only while the FX3 is stopped (`rlsound.asm` `_RLStageTSound`; on
+  the sd2snes the samples the SNES read from the ROM while the FX3 ran came
+  out garbled); the top and middle IRQs send it from there when it ends
+  before the next IRQ, and switch the driver to its turbo mode only when a
+  block goes (so port 2 is never written twice without the driver's answer
+  between).
+* **Driver serial number:** the driver answers each command with its
+  serial number on port 2 and ignores one equal to its last. After 8 tries
+  in a row without the answer (`musicdrv.asm` `_SDC520`), the next command
+  goes with the driver's number + 2, so the two cannot stay out of step (no
+  sound effects, the fade at a level's end waiting for good).
+* **Sound effect commands:** a regular effect is two commands, volume and
+  start (`rlsound.asm` `_RLIRQUpdateSounds`). The driver often answers the
+  volume too late for the start's short wait (`_SendDriverCommandQuick`, 40
+  tries); the original then sent both again at the next IRQ and missed
+  again, so an effect waited for frames and went out with the ones queued
+  behind it, each on a voice of its own. `SoundQueueVol` marks a volume
+  already sent (the next try sends only the start), and an effect already
+  waiting is not queued again (`_RLIRQQueueSound`).
+* **Music driver** (`src/spc700/driver.asm`): Sculptured's SPC700 driver of
+  the cartridge, taken apart into source, with every address inside it a
+  label. Both cartridges hold the same driver, byte for byte; the 1995 one
+  has a stamp behind the boot code that loads it: `SNDDRVR`, `01 03`,
+  `DOOM`, `RANDYL` (Randy Linden's build for DOOM).
+  `tools/music/drvasm.py` assembles it with asar and packs it
+  (`build/gen/MUSIC_D.C`, the driver the ROM holds). `!ORIGINAL = 1`
+  assembles the cartridge's driver byte for byte (`drvasm.py --check`
+  compares it with the data set's `MUSIC_D.C`, which the build no longer
+  uses). The driver is loaded at `$0700` and ends at `$1EDF`: the modules
+  load from `$1EE0`, so it has no room left.
+* **This port's changes to the driver** (marked `this port` there): its
+  main loop made one song step, ran one queued command and made one voice
+  update per pass.
+  A pass takes most of a 20 ms timer tick as it is (the voice update 13 ms,
+  a song step 2 or more, the volume ramp 1) and waits in the turbo loop
+  while a streamed sound's block comes in (2.4 ms each). Every pass longer
+  than a tick lost the other ticks: the music slowed down while sounds
+  loaded, by up to a third with all four slots loading (and by up to 1%
+  with no sound at all). And at a pass per tick a fight's sound commands
+  (four for a streamed sound) filled the driver's queue of 32: it stopped
+  answering, and sounds started late or found no free slot. The loop
+  now counts the ticks and makes a song step for each, and runs all the
+  queued commands. A step that starts or ends a note is followed by a voice
+  update before the next step, as in the driver's own order (the update
+  frees the ended note's voice and keys the new note on), tick or no tick.
+  The ticks are read again before a voice update, so a tick never has its
+  voice update before its step: the two timers tick together, and the
+  driver's loop, reading one after the other, keyed a step's notes on a
+  tick late about a dozen times a minute. A song's first step is made at
+  once and the ticks that go by during it are dropped (the driver's loop
+  made one step for them all); so are the ticks from while no song runs,
+  and further ones once 8 are owed. The voice update still runs once per
+  pass, less often under load. The new code takes the place of the old
+  tick code and of a leftover piece of source text in the driver image
+  (`$1E90`).
+* **Rumble** (`rumble.asm`): the LRG controller takes 16 bits on port 1's IO
+  bit (`WRIO` bit 6), each clocked by a read of `$4016`: `%01110010`, then
+  the two motors' strengths. The cartridge reads the joypads itself (latch,
+  16 bits, one more) and sends the 16 bits right behind, 0.3 ms from the
+  latch to the last bit. Here the buttons come from the automatic read, so
+  the send starts with such a read of its own (latch, 16 clocks at the
+  automatic read's pace, one more): the controller sees what the cartridge
+  gives it. Sent alone, 4 to 6 ms after the automatic read's latch, the 16
+  bits did nothing on an LRG controller. Every frame: in a level from the
+  top IRQ (the effects' waves mixed, `RumbleFrame`), elsewhere from the NMI
+  (motors off); not with a mouse in port 2.
+* **Time step:** `FPSCount` (VBlanks since the last frame) is at most
+  `FPSCountMax` (39), the end of the FX's speed table
+  (`_RLSpeedFPSRatios`); the VBlank count stops at 255 instead of going
+  round. After a stall of 40 VBlanks or more the next frame's step came
+  from the bytes behind the table.
+
+## The split screen
+
+* **Views:** two 216×72 views (9 character rows each) between the two
+  status bars (BG2 rows 0–1 and 20–21; digits, icons and keys are OAMs).
+  A bar shows the 12 lines of its 2 rows next to its view (`RLHudCut`):
+  the display comes on 4 lines later and goes off 4 earlier than the
+  176-line layout; player 1's rows use the bar picture's rows 2–3, the
+  same picture 4 lines lower (`hudnums.py`). The FX3
+  draws six half-thirds a frame (view 1's A, B, C, then view 2's); the
+  upload sends them in pairs, one character set each, [1A 1B] [1C 2A]
+  [2B 2C], the last pair to the set both maps share (`rlinit.asm`). It also
+  draws each player's weapon into its view (`rldrawp.asm`, `wad2pspr.py`).
+* **Player 2:** the engine plays one player at a time. After player 1's turn
+  in a frame, `_RLSwapPlayers` exchanges the player variables with
+  `P2Save` and the player and weapon code runs again (`rlsplit.asm`).
+  `P2Carry` takes player 2's inventory to the next level (`rage.asm`).
+* **IRQs:** the top one turns the display on before player 1's status bar,
+  the middle one writes player 2's colour (`COLDATA`) in the horizontal
+  blank after view 1; the bottom IRQ sets player 1's in the blank.
 
 ## Converting from a WAD
 
@@ -128,7 +349,10 @@ make wadsfx    WAD=DOOM.WAD [FULL=1]                            # make fx3sfx
   two quieter variants (the player dies at full volume) carry `DSSLOP`, a
   corpse the arch-vile raises (6 kHz, 0.98 s). A streamed sound already in
   a slot is replayed from there (the slot keeps the sample's start
-  address).
+  address). A slot is held for its sound's length (`rlsound.asm`
+  `TurboBPV`: each effect's bytes per VBlank), a sound is not restarted in
+  its first 9 VBlanks, and a louder sound takes the quietest slot when none
+  is free (`_RIUSQSteal`).
 * **Music** (`tools/music/`, `make wadmusic`): `wad2music.py` converts the
   WAD's MUS scores into song modules for the SPC700 driver (*Song format*),
   played with the cartridge's instruments and arranged by the rules of the
@@ -318,9 +542,10 @@ original's:
 * **No FX IRQ:** STOP sets R15 to 0. The main loop polls it while it waits
   for a frame (`rlmain.asm` `_RLPollGSU`) and does what the FX IRQ did: the
   drawn third to WRAM, the next FX phase started. It leaves that to the
-  top/bottom IRQs in the last 5 lines before them: the phase's end code takes
-  ~2 lines with IRQs off, and a late top IRQ would leave the view's top lines
-  black. `CONFIG` keeps the FX IRQ masked (MesenCE still raises one).
+  IRQs in the last 5 lines before one (top, middle, bottom): the phase's
+  end code takes ~2 lines with IRQs off, and a late top IRQ would leave the
+  screen's top lines black. `CONFIG` keeps the FX IRQ masked (MesenCE
+  still raises one).
 * **Screen thirds to VRAM** (`rlirq.asm` `_RLCopyThird`, `_RIBStream`): the
   FX draws each third of the view (9 columns, 10 368 bytes) into one buffer;
   it is copied strip by strip into a ring of 24 strips in WRAM
@@ -343,35 +568,6 @@ original's:
 * **FX speed vs. the vars swap:** a frame's tasks phase starts only after
   the previous frame's A was sent and its vars swapped (`TQMiscTokens`), so
   the sounds and status of each frame reach the CPU.
-
-## IRQs, time step, driver commands
-
-* **IRQ lines:** the top and bottom IRQs come a line ahead (`RLVIntTopQ`,
-  `RLVIntBottomQ`, `rle.inc`) and WAI for the end of their line, so one held
-  up by code with IRQs off still turns the display on (after `RLVIntTop`)
-  or off (after `RLVIntBottom`) in the horizontal blank. An FX start from an
-  IRQ waits for the top IRQ when fewer than 5 lines are left before it
-  (`GSUStartLines`: a phase's end code and start take up to ~2.5 lines),
-  and the main loop's poll reads the raster position with IRQs off (an IRQ
-  handler latches it too).
-* **Time step:** `FPSCount` (VBlanks since the last frame) is at most
-  `FPSCountMax` (39), the end of the FX's speed table (`rlmisc.asm`
-  `_RLSpeedFPSRatios`); the VBlank count stops at 255 instead of going
-  round. After a stall of 40 VBlanks or more the next frame's step came
-  from the bytes behind the table.
-* **Driver serial number:** the driver answers each command with its
-  serial number on port 2 and ignores one equal to its last. After 8 tries
-  in a row without the answer (`musicdrv.asm` `_SDC520`), the next command
-  goes with the driver's number + 2, so the two cannot stay out of step (no
-  sound effects, the fade at a level's end waiting for good).
-* **Sound effect commands:** a regular effect is two commands, volume and
-  start (`rlsound.asm` `_RLIRQUpdateSounds`). The driver often answers the
-  volume too late for the start's short wait (`_SendDriverCommandQuick`, 40
-  tries); the original then sent both again at the next IRQ and missed
-  again, so an effect waited for frames and went out with the ones queued
-  behind it, each on a voice of its own. `SoundQueueVol` marks a volume
-  already sent (the next try sends only the start), and an effect already
-  waiting is not queued again (`_RLIRQQueueSound`).
 
 ## Cartridge and memory map
 
@@ -398,9 +594,10 @@ first 3 MB also at `$40-$6F` (the FX too) and the first 2 MB as LoROM at
 |---|---|
 | `$0000-$653F` | the view's character sets: A, B, C (shared), D, E (5 × `$1440`) |
 | `$6540-$6FFF` | status bar, face, numbers, arms, keys |
-| `$7000-$74FF` | view 0's map, status bar map (BG1/BG2) |
-| `$7500-$7B2F` | weapon sprites |
-| `$7C00-$7EBF` | view 1's map (rows 18–21: a copy of the status bar rows) |
+| `$7000-$72BF` | view 0's map (BG1, 22 rows) |
+| `$72C0-$757F` | BG2's map: the status bar or bars, the menus over the views |
+| `$7580-$7B7F` | weapon sprites (split screen: the status bars' icons at `$7600`) |
+| `$7C00-$7EBF` | view 1's map |
 | `$7F80-$7FFF` | menu skull (in the menus) |
 
 `tools/regions.json` lists what goes into the CPU-only ROM; a data set's own
@@ -417,7 +614,8 @@ first 3 MB also at `$40-$6F` (the FX too) and the first 2 MB as LoROM at
   level blocks XORed with the freshly set-up level, plus the game variables,
   packed with a small LZ77 (1.2–2.7 KB). Saving restarts the level the same
   way, so the game continues exactly as after loading that save. Each slot
-  has a checksum, and saves load only into the ROM build that wrote them.
+  has a checksum, and saves load only into the ROM build that wrote them,
+  and only into the engine (one player or split screen) that made them.
 * **Code:** `src/engine/savegame.asm`, `src/include/savegame.inc`; menu art by
   `tools/menus.py`.
 
@@ -457,61 +655,6 @@ first 3 MB also at `$40-$6F` (the FX too) and the first 2 MB as LoROM at
   note ends). `wad2music.py` keeps the title song's tracks at 152 or less
   (`PRI_TITLE`; a level song's lead tracks have 200), so a menu sound plays
   to its end and the song's notes on that voice are skipped meanwhile.
-
-## Rumble
-
-* **Protocol** (`src/include/rumble.inc`): the LRG rumble controller takes
-  16 bits on port 1's IO bit (`WRIO` bit 6), each clocked by a read of
-  `$4016`: `%01110010`, then the two motors' strengths. The effects and
-  their waves are the FX3 cartridge's.
-* **Send** (`src/engine/rumble.asm`, `rumble_send`): the FX3 cartridge reads
-  the joypads itself (latch, 16 bits, one more) and sends the 16 bits right
-  behind, 0.3 ms from the latch to the last bit. Here the buttons come from
-  the automatic read, so the send starts with such a read of its own (latch,
-  16 clocks at the automatic read's pace, one more): the controller sees
-  what the cartridge gives it. Sent alone, 4 to 6 ms after the automatic
-  read's latch, the 16 bits did nothing on an LRG controller.
-* **When:** every frame: in a level from the top IRQ (the effects' waves
-  mixed, `RumbleFrame`), elsewhere from the NMI (motors off); not with a
-  mouse in port 2.
-
-## Music driver
-
-* **Source** (`src/spc700/driver.asm`): Sculptured's SPC700 driver of the
-  cartridge, taken apart into source, with every address inside it a
-  label. Both cartridges hold the same driver, byte for byte; the 1995 one
-  has a stamp behind the boot code that loads it: `SNDDRVR`, `01 03`,
-  `DOOM`, `RANDYL` (Randy Linden's build for DOOM).
-  `tools/music/drvasm.py` assembles it with asar and packs it
-  (`build/gen/MUSIC_D.C`, the driver the ROM holds). `!ORIGINAL = 1`
-  assembles the cartridge's driver byte for byte (`drvasm.py --check`
-  compares it with the data set's `MUSIC_D.C`, which the build no longer
-  uses). The driver is loaded at `$0700` and ends at `$1EDF`: the modules
-  load from `$1EE0`, so it has no room left. The save games' build id
-  does not cover it (`src/spc700/`).
-* **This port's changes** (marked `this port` there): the driver's main
-  loop made one song step, ran one queued command and made one voice update
-  per pass. A pass takes most of a 20 ms timer tick as it is (the voice
-  update 13 ms, a song step 2 or more, the volume ramp 1) and waits in the
-  turbo loop while a streamed sound's block comes in (2.4 ms each). Every
-  pass longer than a tick lost the other ticks: the music slowed down while
-  sounds loaded, by 1 to 2% over a fight and by a tenth in its worst
-  second. And a queued command waited a pass for each one ahead of it: a
-  fight's sound commands (four for a streamed sound) piled up to 27 of the
-  queue's 32 places. The loop now counts the ticks and makes a song step
-  for each, and runs all the queued commands. A step that starts or ends a
-  note is followed by a voice update before the next step, as in the
-  driver's own order (the update frees the ended note's voice and keys the
-  new note on), tick or no tick. The ticks are read again before a voice
-  update, so a tick never has its voice update before its step: the two
-  timers tick together, and the driver's loop, reading one after the other,
-  keyed a step's notes on a tick late about a dozen times a minute. A
-  song's first step is made at once and the ticks that go by during it are
-  dropped (the driver's loop made one step for them all); so are the ticks
-  from while no song runs, and further ones once 8 are owed. The voice
-  update still runs once per pass, less often under load. The new code
-  takes the place of the old tick code and of a leftover piece of source
-  text in the driver image (`$1E90`).
 
 ## Song format
 
@@ -553,8 +696,9 @@ Notes are MIDI note numbers. The cartridge's songs step about once every
 ```
 doom.asm            master file: mapper, settings, module list
 src/macros.inc      asar replacements for xa/xl features, project macros
-src/layout.inc      section placement (generated)
-build/gen/          generated by tools/build.sh: MUSIC_D.C (the music driver, packed: music/drvasm.py)
+build/gen/          generated by tools/build.sh: layout.inc (section placement, layout.py),
+                    cached0.inc / cached1.inc (each engine's cached values, fixup.py),
+                    MUSIC_D.C (the music driver, packed: music/drvasm.py)
 src/include/        the original headers + levels.inc, savegame.inc, rumble.inc
 src/spc700/         the sound CPU: driver.asm, the cartridge's music driver as source
                     with this port's changes
@@ -581,9 +725,11 @@ Every script's header has the details and its usage.
 
 | Build (`make`, `tools/build.sh`) | |
 |---|---|
-| `build.sh` | the build: music driver, layout, cached values, build id, graphics check, asar, ROM check |
-| `layout.py` | the "linker": places the ROM sections (`regions*.json`, `sections.json`), writes `src/layout.inc` |
-| `fixup.py` | refreshes the cached alignment pads, constants and `ds` sizes the asserts guard |
+| `build.sh` | the build: layout, cached values, build id, graphics check, section checks, asar (both engines), ROM check |
+| `enginecheck.py` | the two engines' sections: `lint` (the section switches in blocks on `!SPLIT` and its four flags) and `syms` (labels' sections in both engines, FX code in code sections, `iwt r15` within the bank, one RAM map) |
+| `layout.py` | the "linker": places the ROM sections (`regions*.json`, `sections.json`, `merged.json`), writes `build/gen/layout.inc` |
+| `merge.py` | both engines' ROMs into one (`build/merged.json` from `layout.py`) |
+| `fixup.py` | keeps `build/gen/cached<engine>.inc` current: the GSU alignment pads, constants and `ds` sizes asar cannot compute in place (`%align_pad`, `%cached`, `%cachedds`; the asserts check them). The sources are never rewritten. |
 | `gfxlimits.py` | checks walls and sprites against the engine's limits; holds the wall/sprite bank lists |
 | `romcheck.py` | pads the ROM to 2 or 4 MB, checks the header, sets the checksum |
 
@@ -593,8 +739,10 @@ Every script's header has the details and its usage.
 | `rules.py` | the WAD conversion rules in `tools/rules/`: `install` into a data set (with `DOOM.WAD`'s palette and texture signatures), `export` learned ones, `check` |
 | `fx3_gfx.py` | walls, sprites and colour maps from a cartridge ROM, rebuilt in the engine's format |
 | `fx3_convert_levels.py` | the 36 FX3 levels as level data files and `levels.inc` |
-| `menus.py` | `build`: the pause/save/load menus from the cartridge's lettering; `retouch`: puts in `tools/menus/*.png` |
-| `titlemenus.py` | the title menus (New Game / Load Game, skill, episode, slots) for `title.asm`; `build.sh` runs it |
+| `menus.py` | `build`: the pause/save/load menus from the cartridge's lettering; `retouch`: puts in `tools/menus/*.png`; `dm`: the pause menu's New Game / Multiplayer / Deathmatch / level select menus (`build.sh` runs it) |
+| `hudnums.py` | the split screen's 12-line status bars: pictures, digits, weapon pictures and the icons from the WAD (`Status2P.def0`, `StatusDM.def0`, `StatNum2P.def0`, `StatArms2P.def0`, `HudIcons.def0`, `hudicons.inc`) |
+| `wad2pspr.py` | the split screen's weapons, drawn into the views, from the WAD |
+| `titlemenus.py` | the title menus (New Game / Load Game, Single Player / Multiplayer, Cooperative / Deathmatch, skill, episode, monsters, level, slots) for `title.asm`; `build.sh` runs it |
 | `startscreen.py` | the start screen's text: the PC start-up log of the data set's game; `build.sh` runs it |
 | `datagen/` | `mkdata.py`'s package: `fx3_art.py`, `fx3_music.py`, `rlmus.py` (the song, effect and music driver command numbers), `fx3dec.py` with `emu65816.py` and `dis65816.py` (the FX3 cartridge's own 65816 decompressor run under emulation), `tilequant.py` (full-colour screens to 4 bpp tiles and palettes), `snesgfx.py` (tiles, palettes, previews) |
 
