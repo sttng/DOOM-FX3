@@ -42,7 +42,7 @@
 	!rPlotDataPtr = r11	; Ptr within Current ObjPlotData
 
 
-	%align_pad(11, 16, (_RLDrawObjsC-_RLDrawObjsLowAlign)&$0F)	; align 16,(_RLDrawObjsC-_RLDrawObjsLowAlign)&$0f
+	%align_pad(16, (_RLDrawObjsC-_RLDrawObjsLowAlign)&$0F)	; align 16,(_RLDrawObjsC-_RLDrawObjsLowAlign)&$0f
 
 _RLDrawObjsC:
 	iwt r2,#lo16(_RLDrawMiscC)	; _RLDrawSpritesC

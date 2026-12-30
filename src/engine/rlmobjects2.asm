@@ -31,7 +31,7 @@
 ;
 ;	* * * * * * *       REALITY_ENGINE MOVABLE OBJECTS ANIMATION STATE MACHINE       * * * * * * *
 ;
-	%align_pad(1, 16, (_RLMA10000-_RLMAObjectsAlign)&$0F)	; align 16,(_RLMA10000-_RLMAObjectsAlign)&$0f
+	%align_pad(16, (_RLMA10000-_RLMAObjectsAlign)&$0F)	; align 16,(_RLMA10000-_RLMAObjectsAlign)&$0f
 ;
 ;	>>>   FINISHED PROCESSING MOVABLE OBJECTS   <<<
 ;
@@ -71,7 +71,7 @@ _RLMA10000:
 ;	>>>   START PROCESSING MOVABLE OBJECTS   <<<
 ;
 _RLMAObjects:
-	lms !rFPSCount,(FPSCount+RLGSUSNESXVarsO&$FFFF)	; Get FPSCount
+	lms !rFPSCount,(FPSCount+!RLGSUSNESXVarsO&$FFFF)	; Get FPSCount
 	inc !rFPSCount
 	lms r0,(SkillLevel&$FFFF)	; Nightmare: monsters animate (and attack) twice as fast
 	%sub_i(4)
@@ -288,6 +288,21 @@ _RLMABFGDie:
 ;
 _RLMAMissileDie:
 _RLMABarrelDie:
+	if !TWOPLAYERS	; (split screen)
+	move r2,r11	; the owner of the radius damage (a player's
+	from !rObj	;  rocket: that player, rlradius.asm DmgSrc) beside its entry
+	%add_i(rloFlags)
+	to r1
+	ldb (r0)
+	link #4
+	iwt r15,#lo16(_RLProjOwner)
+	nop
+	move r11,r2
+	iwt r1,#RDOwnerOfs
+	with r1
+	add !rRadiusDamages
+	stw (r1)
+	endif
 	iwt r0,#lo16(_RLRadiusDamagesE-6)	; Radius Damage List Full?
 ;	with	r0				; @CMP@
 	sub !rRadiusDamages
@@ -534,7 +549,7 @@ _RLMABaronOfHellDie2:
 	lms !rMObjPtr,(ENTObj&$FFFF)
 	lms !rEnemyAttacks,(ENBirthsPtr&$FFFF)
 	lms !rRadiusDamages,(ENRadiusPtr&$FFFF)
-	lms !rFPSCount,(FPSCount+RLGSUSNESXVarsO&$FFFF)	; Get FPSCount
+	lms !rFPSCount,(FPSCount+!RLGSUSNESXVarsO&$FFFF)	; Get FPSCount
 	inc !rFPSCount
 	iwt r15,#lo16(_RLMAEnemyDie)	; (this port: out of bra range)
 	nop
@@ -845,7 +860,7 @@ _RLMAD2Done:
 	lms !rEnemyAttacks,(ENBirthsPtr&$FFFF)
 	lms !rRadiusDamages,(ENRadiusPtr&$FFFF)
 	lms r14,(MVLine&$FFFF)
-	lms !rFPSCount,(FPSCount+RLGSUSNESXVarsO&$FFFF)	; Get FPSCount
+	lms !rFPSCount,(FPSCount+!RLGSUSNESXVarsO&$FFFF)	; Get FPSCount
 	inc !rFPSCount
 _RLMAD2B9:
 	iwt r15,#lo16(_RLMAEnemyDie)

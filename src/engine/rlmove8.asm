@@ -565,8 +565,7 @@ _IBerserk5:
 	link #4
 	iwt r15,#lo16(_RLDropWeapon)
 	nop
-	ibt r0,#rgbBerserk	; Use Berserk Strength RGBAnim
-	iwt r15,#lo16(_RM7XY8200)
+	iwt r15,#lo16(_RM7XY8000)	; (its red: rlmisc.asm %halftint)
 	nop
 
 ;
@@ -575,8 +574,7 @@ _IBerserk5:
 _IRadiation:
 	iwt r0,#(60*60)	; #VBlanks
 	sms (RadCount&$FFFF),r0
-	ibt r0,#rgbRad	; Use Radiation Suit RGBAnim
-	iwt r15,#lo16(_RM7XY8200)
+	iwt r15,#lo16(_RM7XY8000)	; (its green: rlmisc.asm %halftint)
 	nop
 
 ;

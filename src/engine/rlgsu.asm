@@ -35,11 +35,19 @@ _RLInitGSU:
 	sta.l PTRLMAObjects
 	lda.w #lo16(_RLEnemiesTarget)	; HANDLE ENEMY TARGETTING
 	sta.l PTRLEnemiesTarget
+	if !TWOPLAYERS	; (split screen)
+	lda.w #lo16(_RLPlayerDS)	; HANDLE PLAYER (its damage is its own, DmgSrc)
+	else	; (one player)
 	lda.w #lo16(_RLPlayer)	; HANDLE PLAYER
+	endif
 	sta.l PTRLPlayer
 	lda.w #lo16(_RLWeapons)	; HANDLE WEAPONS
 	sta.l PTRLWeapons
+	if !TWOPLAYERS	; (split screen)
+	lda.w #lo16(_RLPlayerPass)	; HANDLE PLAYER 2, then SECTORS
+	else	; (one player)
 	lda.w #lo16(_RLDoSectors)	; HANDLE SECTORS
+	endif
 	sta.l PTRLDoSectors
 	lda.w #lo16(_RLMisc2)	; DO MISCELLANEOUS TASKS 2
 	sta.l PTRLMisc2
@@ -54,11 +62,23 @@ _RLInitGSU:
 	sta.l PTRLFireTarget
 	lda.w #lo16(_RLFireTarget2)	; BUILD PLAYER TARGETTING LIST 2
 	sta.l PTRLFireTarget2
+	if !TWOPLAYERS	; (split screen)
+	lda.w #lo16(_RLDamageCoop)	; DAMAGE OBJECT, the other player too
+	else	; (one player)
 	lda.w #lo16(_RLDamageObject0)	; DAMAGE OBJECT
+	endif
 	sta.l PTRLDamageObject
 ;
 	lda.w #lo16(_RLMAPlayerDie)	; PLAYER DIE
 	sta.l PTRLMAPlayerDie
+	if !TWOPLAYERS	; (split screen)
+	if !PLAYERSPR
+	lda.w #lo16(_TRO2SPlayer)	; A player object in the other's view
+	else
+	lda.w #lo16(_TRO2S2200)
+	endif
+	sta.l PTTRO2SPlayer	; (the original vector was never set: a jump to $0000)
+	endif
 	endif
 ;
 	stz.b GSUPhase	; Initialize Phase
@@ -83,7 +103,12 @@ _RLInitGSU:
 	sta.w sfxSCR
 	lda.b #lo16(_RLGSUChrDef>>10)	; ScreenBase
 	sta.w sfxSCBR
+	if !MERGED	; (both engines in one ROM: the split screen's FX code
+	lda.b #bank(_RLGSUInit)	;  is in another bank than bank 0)
+	sta.w sfxPCB
+	else	; (the one-player engine alone)
 	stz.w sfxPCB	; ALWAYS PCBank $00
+	endif
 ;
 	rep #$20		; mode 'A!'
 	lda.w #lo16(_RLGSUInit)	; Get Starting PC
@@ -194,6 +219,28 @@ _RLGSUInit2:
 	link #4	; ReCalculate Face Animation
 	iwt r15,#lo16(_RLCalcFaceAnim)
 	nop
+	sub r0	; (this port) The view: no automap, no invulnerability
+	sm (ViewAutoMap&$FFFF),r0
+	sm (ViewInvul&$FFFF),r0
+	if !TWOPLAYERS	; (split screen)
+;
+;	>>>   PLAYER 2 STARTS AS PLAYER 1 (SPLIT SCREEN)   <<<
+;
+	link #4
+	iwt r15,#lo16(_RLCopyPlayers)
+	nop
+	sub r0
+	sm (PlayerPassNo&$FFFF),r0
+	sm (P2Input+0&$FFFF),r0	; No input yet
+	sm (P2Input+2&$FFFF),r0
+	sm (P2Input+4&$FFFF),r0
+	sm (P2SaveG&$FFFF),r0	; (no mouse)
+	sm (P2SaveH+6&$FFFF),r0	; (no message)
+	sm (VObjHead1&$FFFF),r0	; (no visible objects)
+	link #4	; Player 2's own inventory
+	iwt r15,#lo16(_RLP2Carry)
+	nop
+	endif
 ;
 ;	>>>   FINISHED INITIALIZING   <<<
 ;
@@ -209,13 +256,20 @@ _RLGSUInit2:
 ;
 GSUPhaseR15:
 	dw lo16(_RLMisc)	; Handle Tasks
+	if !TWOVIEWS	; (split screen)
 	dw lo16(_RLDrawA)	; Draw A
 	dw lo16(_RLBuildB)	; Build B
 	dw lo16(_RLDrawB)	; Draw B
 	dw lo16(_RLBuildC)	; Build C
 	dw lo16(_RLDrawC)	; Draw C
-	MaxGSUPhase = 12
-	assert (MaxGSUPhase&$FFFFFF) == (((pc()-GSUPhaseR15))&$FFFFFF), "cached constant MaxGSUPhase is stale (tools/fixup.py)"
+	dw lo16(_RLView2)	; View 2: set up, BSP, Build A
+	endif
+	dw lo16(_RLDrawA)	; Draw A
+	dw lo16(_RLBuildB)	; Build B
+	dw lo16(_RLDrawB)	; Draw B
+	dw lo16(_RLBuildC)	; Build C
+	dw lo16(_RLDrawC)	; Draw C
+	%cached(MaxGSUPhase, (pc()-GSUPhaseR15))
 
 
 ;
@@ -228,6 +282,14 @@ GSUPhaseReqCode:
 	dw lo16(_RLGSUReqDrawB)	; Draw B
 	dw lo16(_RLGSUReqNull)	; Build C
 	dw lo16(_RLGSUReqDrawC)	; Draw C
+	if !TWOVIEWS	; (split screen)
+	dw lo16(_RLGSUReqNull)	; View 2
+	dw lo16(_RLGSUReqDrawA)	; Draw A
+	dw lo16(_RLGSUReqNull)	; Build B
+	dw lo16(_RLGSUReqDrawB)	; Draw B
+	dw lo16(_RLGSUReqNull)	; Build C
+	dw lo16(_RLGSUReqDrawC)	; Draw C
+	endif
 
 
 ;
@@ -235,6 +297,14 @@ GSUPhaseReqCode:
 ;
 GSUPhasePostCode:
 	dw lo16(_RLGSUPostNull)	; Handle Tasks
+	if !TWOVIEWS	; (split screen)
+	dw lo16(_RLGSUPostDrawA)	; Draw A
+	dw lo16(_RLGSUPostNull)	; Build B
+	dw lo16(_RLGSUPostDrawB)	; Draw B
+	dw lo16(_RLGSUPostNull)	; Build C
+	dw lo16(_RLGSUPostDrawB)	; Draw C (view 1: no pause check)
+	dw lo16(_RLGSUPostNull)	; View 2
+	endif
 	dw lo16(_RLGSUPostDrawA)	; Draw A
 	dw lo16(_RLGSUPostNull)	; Build B
 	dw lo16(_RLGSUPostDrawB)	; Draw B
@@ -276,7 +346,10 @@ _RLGSUPostDrawC:
 ;
 ;	>>>   PAUSE MODE   <<<
 ;
-	lda.w PlayerJoy	; PAUSE?
+	lda.w PlayerJoy	; PAUSE? (split screen: either player)
+	if !TWOPLAYERS	; (split screen)
+	ora.w P2Joy
+	endif
 	and.w #pjPAUSE
 	beq _RLGSUPostDrawC2	; No
 	bit.b FrameCount-1	; Already Enabled Display?

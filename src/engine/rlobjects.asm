@@ -94,6 +94,35 @@ _RILO2000:
 ;	>>>   LEVEL OBJECT PRESENT AT THIS SKILL LEVEL?   <<<
 ;
 _RILO2100:
+	if !TWOPLAYERS	; (split screen)
+	if useMULTIPLAYER != 0
+	pha	; Deathmatch starts: kept for the respawns
+	and.w #$FF00
+	cmp.w #(otDeathMatchStart<<8)
+	bne ._dm1
+	pla
+	jmp.w _RILODMStart
+._dm1:
+	ldx.w GameMode	; Deathmatch: no keys, and no monsters unless chosen
+	beq ._dm9
+	cmp.w #(otRedKeyCard<<8)
+	bcc ._dm2
+	cmp.w #((otYellowSkullKey+1)<<8)
+	bcc ._dmno
+._dm2:
+	cpx.w #(gmDM|gmMonsters)
+	beq ._dm9
+	cmp.w #(otSoldier<<8)
+	bcc ._dm9
+	cmp.w #((otMObj+1)<<8)
+	bcs ._dm9
+._dmno:
+	pla
+	jmp.w _RILO8000
+._dm9:
+	pla
+	endif
+	endif
 	bit.w #rlpfMultiPlayer	; MultiPlayer Mode Only?
 	bne _RILO2180	; Yes!
 	bit.b Temp4+6	; Object Present?
@@ -109,8 +138,28 @@ _RILO2180:
 ;	>>>   MULTIPLAYER OBJECT   <<<
 ;
 _RILO2180:
+	if !TWOPLAYERS	; (split screen)
+;
+;	(co-op) Created as in DOOM's co-op games, but for the starts of
+;	players 3 and 4 and the deathmatch starts.
+;
+	pha
+	and.w #$FF00
+	cmp.w #(otPlayer3Start<<8)
+	beq ._no
+	cmp.w #(otPlayer4Start<<8)
+	beq ._no
+	cmp.w #(otDeathMatchStart<<8)
+	beq ._no
+	pla
+	bit.b Temp4+6	; Object Present?
+	beq ._no2
+	jmp.w _RILO2200	; YES!
+._no:
+	pla
+._no2:
+	endif
 	jmp.w _RILO8000	; NO!
-	nop
 	endif
 
 ;
@@ -170,6 +219,18 @@ _RILO2800:
 	lda.b Temp	; Add _ObjData Flags
 	and.w #rlodfItem
 	ora.b Temp+4
+	if !TWOPLAYERS	; (split screen)
+	pha	; Player 2's start: a player object (type 0)
+	and.w #$FF00
+	cmp.w #(otPlayer2Start<<8)
+	bne ._p2a
+	pla
+	and.w #$00FF
+	bra ._p2
+._p2a:
+	pla
+._p2:
+	endif
 	sta.w RAM7AStart+rloFlags,x	; Flags/Type
 	ldy.w #rlpX	; X Coordinate
 	lda.b [Temp4],y
@@ -252,6 +313,21 @@ _RILO5400:
 	ldy.w #rlpAngle	; Angle
 	lda.b [Temp4],y
 	sta.w RAM7AStart+rloAngle,x
+	if !TWOPLAYERS	; (split screen)
+	ldy.w #0	; the players' starts, for the respawns
+	cpx.w #lo16(PlayerObject)
+	beq ._s1
+	ldy.w #6
+	cpx.w #lo16(PlayerObject2)
+	bne ._s9
+._s1:
+	sta.w PlayerStarts+4,y
+	lda.l sfxR7
+	sta.w PlayerStarts+0,y
+	lda.l sfxR8
+	sta.w PlayerStarts+2,y
+._s9:
+	endif
 ;
 	txy
 	pla	; Get Type
@@ -316,6 +392,32 @@ _RILO7800:
 ;
 ;	* * * * * * *       PROCESS NEXT LEVEL OBJECT       * * * * * * *
 ;
+	if !TWOPLAYERS	; (split screen)
+	if useMULTIPLAYER != 0
+	bra _RILO8000
+;
+;	A deathmatch start: X, Y, angle into DMStarts
+;
+_RILODMStart:
+	lda.w DMStartN
+	cmp.w #MaxDMStarts
+	bcs _RILO8000
+	asl a	; *6
+	adc.w DMStartN
+	asl a
+	tax
+	ldy.w #rlpX
+	lda.b [Temp4],y
+	sta.w DMStarts+0,x
+	ldy.w #rlpY
+	lda.b [Temp4],y
+	sta.w DMStarts+2,x
+	ldy.w #rlpAngle
+	lda.b [Temp4],y
+	sta.w DMStarts+4,x
+	inc.w DMStartN
+	endif
+	endif
 _RILO8000:
 	ldy.w #rlpType	; Type
 	lda.b [Temp4],y

@@ -62,7 +62,7 @@
 	assert (_RLBandBuffer>>16) == $71, "the band buffer is in bank $71, with the walls' colour maps (RAMB 1)"
 
 
-	%align_pad(5, 16, (_RLDrawWallsC-_RLDrawWallsLowAlign)&$0F)	; align 16,(_RLDrawWallsC-_RLDrawWallsLowAlign)&$0f
+	%align_pad(16, (_RLDrawWallsC-_RLDrawWallsLowAlign)&$0F)	; align 16,(_RLDrawWallsC-_RLDrawWallsLowAlign)&$0f
 
 _RLDrawWallsC:
 	iwt r2,#lo16(_RLDrawFloorsC)

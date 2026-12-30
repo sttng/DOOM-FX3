@@ -45,7 +45,7 @@
 	!rObj = r12
 	!rTObj = r13
 
-	%align_pad(2, 16, (_RLCheckCeiling-_RLCheckCeilingAlign)&$0F)	; align 16,(_RLCheckCeiling-_RLCheckCeilingAlign)&$0f
+	%align_pad(16, (_RLCheckCeiling-_RLCheckCeilingAlign)&$0F)	; align 16,(_RLCheckCeiling-_RLCheckCeilingAlign)&$0f
 _RLCheckCeiling:
 	iwt r1,#lo16(CeilingCrush)	; CeilingCrush = R0
 ;	from	r0				; CeilingBlocked = 0 (high byte)
@@ -479,7 +479,7 @@ _TCCR800:
 ;
 ;	R4 = SectorData.Objects
 ;
-	%align_pad(8, 16, (_RLBuildCheckObjs-_RLBuildCheckObjsAlign)&$0F)	; align 16,(_RLBuildCheckObjs-_RLBuildCheckObjsAlign)&$0f
+	%align_pad(16, (_RLBuildCheckObjs-_RLBuildCheckObjsAlign)&$0F)	; align 16,(_RLBuildCheckObjs-_RLBuildCheckObjsAlign)&$0f
 _RLBuildCheckObjs:
 	iwt r6,#lo16(_RLCheckObjs)	; R6 = CheckObjects List
 	from r4	; Move to SectorData
@@ -523,11 +523,17 @@ _RLBCO200:
 ;	>>>   ADD PLAYER OBJECT IF IN SAME SECTOR   <<<
 ;
 _RLBCO1000:
+	if !TWOPLAYERS	; (split screen)
+	iwt r7,#lo16(PlayerObject)	; Player Object in Sector?
+	sm (BCOPlayer&$FFFF),r7	; (then player 2's)
+_RLBCO1010:
+	else	; (one player)
 	if useMULTIPLAYER == 0
 	iwt r7,#lo16(PlayerObject)	; Player Object in Sector?
 	endif
 	if useMULTIPLAYER != 0
 	lms r7,(MPPlayerObject&$FFFF)	; Player Object in Sector?
+	endif
 	endif
 	ibt r0,#rloSector
 ;	with	r0
@@ -679,10 +685,27 @@ _RLBCO6200:
 	lms r8,(MVCode&$FFFF)	; TaskCode
 	lms r13,(MVCount&$FFFF)	; TaskCount
 _RLBCO6800:
+	if !TWOPLAYERS	; (split screen)
+	%sub_i(0)	; Player NOT within range? (the jump above: FROM r7, r0 = the player)
+	beq _RLBCO7000
+	nop
+	endif
 ;	from	r0				; Add Player Object!
 	stw (r6)
 	inc r6
 	inc r6
+	if !TWOPLAYERS	; (split screen)
+_RLBCO7000:
+	lm r7,(BCOPlayer&$FFFF)	; Now player 2
+	iwt r0,#lo16(PlayerObject2)
+	sub r7
+	beq _RLBCO8000	; Both players done
+	nop
+	iwt r7,#lo16(PlayerObject2)
+	sm (BCOPlayer&$FFFF),r7
+	iwt r15,#lo16(_RLBCO1010)
+	nop
+	endif
 ;
 ;	>>>   CHECKOBJECT LIST COMPLETE   <<<
 ;

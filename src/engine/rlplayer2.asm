@@ -30,7 +30,7 @@ _RLPlayer:
 ;	* * * * * * *       ACTIONS AFFECTING MOVEMENT/USE/OPERATION       * * * * * * *
 ;
 _RLP1000:
-	lms r9,(PlayerJoy+RLGSUSNESXVarsO&$FFFF)	; Get Joystick Bits
+	lms r9,(PlayerJoy+!RLGSUSNESXVarsO&$FFFF)	; Get Joystick Bits
 
 ;
 ;	>>>   PLAYER DEAD?   <<<
@@ -43,7 +43,7 @@ _RLP1000:
 ;	>>>   PLAYER IS DEAD -- WAIT FOR RESTART   <<<
 ;
 _RLP1500:
-	lms r0,(PlayerJoy+RLGSUSNESXVarsO&$FFFF)	; Get Joystick Bits
+	lms r0,(PlayerJoy+!RLGSUSNESXVarsO&$FFFF)	; Get Joystick Bits
 	lms r1,(PlayerJoyOld&$FFFF)
 	with r1
 	sub r0
@@ -65,8 +65,16 @@ _RLP1500:
 	if useID != 0
 	beq _RLP1600-1	; ANYTHING PRESSED?
 	endif
+	if !TWOPLAYERS	; (split screen)
+	link #4	; (co-op) YES: back at the start
+	iwt r15,#lo16(_RLRespawnPlayer)
+	nop
+	iwt r15,#lo16(_RLP20000)
+	nop
+	else	; (one player)
 	ibt r0,#-2	; YES, -2 = DIED: RESTART LEVEL!
 	sms (ExitLevel&$FFFF),r0
+	endif
 _RLP1600:
 	if useWILLIAMS != 0
 ;	with	r0				; Don't Die in AutoMap Mode!
@@ -127,7 +135,7 @@ _RLP2200:
 	iwt r2,#$C000
 _RLP2500:
 	if useFX3CONTROLS == 0
-	lms r6,(PlayerMouseX+RLGSUSNESXVarsO&$FFFF)
+	lms r6,(PlayerMouseX+!RLGSUSNESXVarsO&$FFFF)
 	endif
 	if useFX3CONTROLS != 0
 	iwt r6,#$05A0	; Strafe velocity (FX3: $3C0 *1.5 for this FPSRatio)
@@ -234,7 +242,7 @@ _RLP2510:
 ;	>>>   ROTATE LEFT/RIGHT   <<<
 ;
 _RLP3000:
-	lms r6,(PlayerMouseX+RLGSUSNESXVarsO&$FFFF)
+	lms r6,(PlayerMouseX+!RLGSUSNESXVarsO&$FFFF)
 	moves r6,r6
 	beq _RLP4000
 	nop
@@ -298,7 +306,7 @@ _RLP4000:
 ;
 ;	>>>   MOVE FORWARDS/BACKWARDS   <<<
 ;
-	lms r6,(PlayerMouseY+RLGSUSNESXVarsO&$FFFF)
+	lms r6,(PlayerMouseY+!RLGSUSNESXVarsO&$FFFF)
 	moves r6,r6
 	beq _RLP5000
 	nop
@@ -422,7 +430,7 @@ _RLP5000:
 ;	>>>   <SELECT> TO TOGGLE AUTOMAP   <<<
 ;
 _RLP10000:
-	lms r9,(PlayerJoy+RLGSUSNESXVarsO&$FFFF)	; Get Joystick Bits
+	lms r9,(PlayerJoy+!RLGSUSNESXVarsO&$FFFF)	; Get Joystick Bits
 	if useAUTOMAP != 0
 	move r0,r9
 	iwt r1,#pjAUTOMAP
@@ -632,7 +640,7 @@ _RLP18000:
 ;	* * * * * * *       COMPLETED JOYSTICK/MOUSE PROCESSING       * * * * * * *
 ;
 _RLP20000:
-	lms r0,(PlayerJoy+RLGSUSNESXVarsO&$FFFF)	; JoyOld = Joy
+	lms r0,(PlayerJoy+!RLGSUSNESXVarsO&$FFFF)	; JoyOld = Joy
 	sms (PlayerJoyOld&$FFFF),r0
 ;
 ;	>>>   HANDLE PLAYER'S HEIGHT MOVEMENT   <<<
@@ -709,7 +717,7 @@ _RLP30000:
 ;
 ;	>>>   DETERMINE MAXIMUM VELOCITY   <<<
 ;
-	lms r0,(PlayerJoy+RLGSUSNESXVarsO&$FFFF)	; Get Joystick Bits
+	lms r0,(PlayerJoy+!RLGSUSNESXVarsO&$FFFF)	; Get Joystick Bits
 	iwt r1,#pjRUN	; RUNNING?
 ;	with	r0
 	and r1
@@ -852,11 +860,11 @@ _RLP33000:
 ;	per frame is FPSRatio-scaled, the friction (x0.75) is not, so at 4
 ;	VBlanks per frame a walking player would fall below the threshold and
 ;	be stopped every frame (the original never ran at under 5 VBlanks a frame).
-	lms r0,(PlayerMouseY+RLGSUSNESXVarsO&$FFFF)	; Moving forwards/backwards?
+	lms r0,(PlayerMouseY+!RLGSUSNESXVarsO&$FFFF)	; Moving forwards/backwards?
 	moves r0,r0
 	bne _RLP34000	; Yes, no stop
 	nop
-	lms r0,(PlayerJoy+RLGSUSNESXVarsO&$FFFF)	; Strafing?
+	lms r0,(PlayerJoy+!RLGSUSNESXVarsO&$FFFF)	; Strafing?
 	ibt r1,#(pjSTRAFELEFT|pjSTRAFERIGHT)
 	and r1
 	bne _RLP34000	; Yes, no stop
@@ -1014,8 +1022,7 @@ _RLP35600:
 ;	* * * * * * *       HANDLE POWERUPS       * * * * * * *
 ;
 _RLP40000:
-	lms r2,(FPSCount+RLGSUSNESXVarsO&$FFFF)	; #VBlanks
-	lms r3,(RLRGB&$FFFF)	; Current RGB Animation
+	lms r2,(FPSCount+!RLGSUSNESXVarsO&$FFFF)	; #VBlanks
 ;
 ;	>>>   LIGHTING GOGGLES   <<<
 ;
@@ -1059,9 +1066,7 @@ _RLP43000:
 	sub r0
 _RLP43200:
 ;	from	r0				; Save Updated Counter
-	bne _RLP44000
 	sbk
-	ibt r3,#rgbNormal	; Use Normal RGBAnim
 ;
 ;	>>>   BERSERK STRENGTH   <<<
 ;
@@ -1079,27 +1084,12 @@ _RLP44000:
 	sub r0
 _RLP44200:
 ;	from	r0				; Save Updated Counter
-	bne _RLP45000
 	sbk
-	ibt r3,#rgbNormal	; Use Normal RGBAnim
 ;
-;	>>>   HANDLE RGB ANIMATION   <<<
+;	(this port) Their colours: rlmisc.asm %halftint (colour maths), no
+;	palette animations.
 ;
 _RLP45000:
-	lms r0,(BerserkCount&$FFFF)	; Any Berserk?
-	lms r1,(RadCount&$FFFF)	; Any Radiation Suit?
-;	with	r0
-	add r1
-	bne _RLP46000+1	; Yes, Don't Change RGB!
-	lms r0,(RLRGB&$FFFF)	; Current RGB Animation
-;	with	r0				; rgbRad?
-	asr
-	dec r0
-	beq _RLP46000
-	dec r0	; rgbBerserk?
-	beq _RLP46000
-	from r3	; Update RGB Animation
-	sbk
 ;
 ;	>>>   INVULNERABILITY   <<<
 ;
@@ -1250,15 +1240,23 @@ _RLDP400:
 	sbk
 	with r4	; Get #Health Points to take
 	sub r0
-	lms r0,(RLRGB&$FFFF)	; Get RGB Animation
-	inc r0	; rgbNone?
-	bne _RLDP500-1	; No, Can't Change RGB!
-	ibt r0,#rgbHit	; Player Hit RGB Animation
-	sbk
 _RLDP500:
 	link #4
 	iwt r15,#lo16(_RLSubHealth)
 	nop
+	if useMULTIPLAYER != 0
+	lms r0,(MPPlayerObject&$FFFF)	; (this port) When this player was hit: its
+	iwt r1,#lo16(PlayerObject)	;  red flash (rlmisc.asm %halftint; split
+	sub r1	;  screen: the other player sees its marine's
+	iwt r1,#lo16(HurtStart1)	;  pain frame, _RLPlayerImage)
+	beq ._hurt
+	nop
+	iwt r1,#lo16(HurtStart2)
+._hurt:
+	lms r0,(RLFrame&$FFFF)
+	%or_i(1)	; (never 0: not hit)
+	stw (r1)
+	endif
 ;
 ;	>>>   MAKE SOUND EFFECT   <<<
 ;

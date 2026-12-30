@@ -33,18 +33,12 @@
 ;
 ;	(DEFAULT) AND (RL) SPECIFIC VARIABLES
 ;
-	DDPtr = 0	; DeCompressedData Pointer
-	assert (DDPtr&$FFFFFF) == ((Temp)&$FFFFFF), "cached constant DDPtr is stale (tools/fixup.py)"
-	DDPtr2 = 3	; DeCompressedData Pointer 2
-	assert (DDPtr2&$FFFFFF) == ((Temp+3)&$FFFFFF), "cached constant DDPtr2 is stale (tools/fixup.py)"
-	CDTemp = 6	; Temporary Variable
-	assert (CDTemp&$FFFFFF) == ((Temp+6)&$FFFFFF), "cached constant CDTemp is stale (tools/fixup.py)"
-	CDPtr = 8	; CompressedData Pointer
-	assert (CDPtr&$FFFFFF) == ((Temp2)&$FFFFFF), "cached constant CDPtr is stale (tools/fixup.py)"
-	DDPtr0 = 11	; DeCompressedData START Pointer
-	assert (DDPtr0&$FFFFFF) == ((Temp2+3)&$FFFFFF), "cached constant DDPtr0 is stale (tools/fixup.py)"
-	CDData = 13	; CompressedData StreamByte/Word
-	assert (CDData&$FFFFFF) == ((Temp2+5)&$FFFFFF), "cached constant CDData is stale (tools/fixup.py)"
+	%cached(DDPtr, Temp)	; DeCompressedData Pointer
+	%cached(DDPtr2, Temp+3)	; DeCompressedData Pointer 2
+	%cached(CDTemp, Temp+6)	; Temporary Variable
+	%cached(CDPtr, Temp2)	; CompressedData Pointer
+	%cached(DDPtr0, Temp2+3)	; DeCompressedData START Pointer
+	%cached(CDData, Temp2+5)	; CompressedData StreamByte/Word
 
 
 ;
@@ -54,24 +48,16 @@
 	UneclipseSource = CDPtr
 	UneclipseDest = DDPtr
 
-	UneclipseLength = $10
-	assert (UneclipseLength&$FFFFFF) == ((Temp3)&$FFFFFF), "cached constant UneclipseLength is stale (tools/fixup.py)"
-	UneclipseHalfWay = $12
-	assert (UneclipseHalfWay&$FFFFFF) == ((Temp3+2)&$FFFFFF), "cached constant UneclipseHalfWay is stale (tools/fixup.py)"
-	UneclipseTop = $14
-	assert (UneclipseTop&$FFFFFF) == ((Temp3+4)&$FFFFFF), "cached constant UneclipseTop is stale (tools/fixup.py)"
+	%cached(UneclipseLength, Temp3)
+	%cached(UneclipseHalfWay, Temp3+2)
+	%cached(UneclipseTop, Temp3+4)
 
-	UneclipseBack = $16
-	assert (UneclipseBack&$FFFFFF) == ((Temp3+6)&$FFFFFF), "cached constant UneclipseBack is stale (tools/fixup.py)"
-	UneclipseGo = $18
-	assert (UneclipseGo&$FFFFFF) == ((Temp4)&$FFFFFF), "cached constant UneclipseGo is stale (tools/fixup.py)"
+	%cached(UneclipseBack, Temp3+6)
+	%cached(UneclipseGo, Temp4)
 
-	Temp01 = $1A
-	assert (Temp01&$FFFFFF) == ((Temp4+2)&$FFFFFF), "cached constant Temp01 is stale (tools/fixup.py)"
-	Temp02 = $1C
-	assert (Temp02&$FFFFFF) == ((Temp4+4)&$FFFFFF), "cached constant Temp02 is stale (tools/fixup.py)"
-	Temp03 = $1E
-	assert (Temp03&$FFFFFF) == ((Temp4+6)&$FFFFFF), "cached constant Temp03 is stale (tools/fixup.py)"
+	%cached(Temp01, Temp4+2)
+	%cached(Temp02, Temp4+4)
+	%cached(Temp03, Temp4+6)
 
 
 

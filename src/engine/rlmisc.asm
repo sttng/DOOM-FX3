@@ -16,7 +16,7 @@
 	arch superfx
 
 
-	%align_pad(14, 16, (_RLMisc-_RLMisc0)&$0F)	; align 16,(_RLMisc-_RLMisc0)&$0f
+	%align_pad(16, (_RLMisc-_RLMisc0)&$0F)	; align 16,(_RLMisc-_RLMisc0)&$0f
 ;
 ;	* * * * * * *       REALITY_ENGINE MISCELLANEOUS TASKS       * * * * * * *
 ;
@@ -72,7 +72,7 @@ _RLMisc600:
 ;	* * * * * * *       GET FRAMES_PER_SECOND COUNTER       * * * * * * *
 ;
 _RLMisc1000:
-	lms r7,(FPSCount+RLGSUSNESXVarsO&$FFFF)	; R7 = FPSCount
+	lms r7,(FPSCount+!RLGSUSNESXVarsO&$FFFF)	; R7 = FPSCount
 
 ;
 ;	* * * * * * *       ANIMATE IMAGERY       * * * * * * *
@@ -101,6 +101,85 @@ _RLMisc1000:
 	sms (Anim2Frame&$FFFF),r0	; Anim2/Anim4
 
 ;
+;	(this port) The palette effects of the cartridge (its palettes swapped:
+;	hit, pickup, berserk, radiation suit) as a colour added by colour maths
+;	(the IRQs: COLDATA) to the view and the status bar (split screen: each
+;	player's half).  r0-r3 trashed.
+;
+	macro halftint(hurt, pick, berserk, rad, dst)
+	ibt r2,#0	; Red
+	ibt r3,#0	; Green
+	lm r1,(<hurt>&$FFFF)	; Hit: red 10, one less every 2 VBlanks
+	moves r1,r1
+	beq ?h
+	nop
+	lms r0,(RLFrame&$FFFF)
+	sub r1
+	ibt r1,#20
+	cmp r1
+	bcc ?hr
+	nop
+	sub r0	; Over: no hit (RLFrame wraps after
+	sm (<hurt>&$FFFF),r0	;  65536 VBlanks: else a red flash then)
+	bra ?h
+	nop
+?hr:
+	lsr
+	not
+	%add_i(11)
+	move r2,r0
+?h:
+	lm r1,(<pick>&$FFFF)	; Item picked up: gold 6, one less every 2 VBlanks
+	moves r1,r1
+	beq ?p
+	nop
+	lms r0,(RLFrame&$FFFF)
+	sub r1
+	ibt r1,#12
+	cmp r1
+	bcc ?pr
+	nop
+	sub r0	; Over: none
+	sm (<pick>&$FFFF),r0
+	bra ?p
+	nop
+?pr:
+	lsr
+	not
+	%add_i(7)
+	with r2
+	add r0
+	with r3
+	add r0
+?p:
+	lm r0,(<berserk>&$FFFF)	; Berserk: red 3 while it lasts
+	moves r0,r0
+	beq ?b
+	nop
+	with r2
+	%add_i(3)
+?b:
+	lm r0,(<rad>&$FFFF)	; Radiation suit: green 3 while it lasts
+	moves r0,r0
+	beq ?r
+	nop
+	with r3
+	%add_i(3)
+?r:
+	iwt r1,#lo16(<dst>)
+	ibt r0,#$20	; COLDATA: red
+	or r2
+	stb (r1)
+	inc r1
+	ibt r0,#$40	;  green
+	or r3
+	stb (r1)
+	inc r1
+	iwt r0,#$80	;  blue 0
+	stb (r1)
+	endmacro
+
+;
 ;	* * * * * * *       HANDLE COUNT-DOWN TIMERS       * * * * * * *
 ;
 	lms r1,(Timer1&$FFFF)	; 1 Second CountDown Timer
@@ -118,12 +197,6 @@ _RLMisc1200:
 	sbk
 
 ;
-;	* * * * * * *       INITIALIZE RGBANIM       * * * * * * *
-;
-	ibt r0,#!rgbNone	; No RGB Anim Change
-	sms (RLRGB&$FFFF),r0
-
-;
 ;	* * * * * * *       INITIALIZE SOUND COMMAND LIST       * * * * * * *
 ;
 ;	with	r0				; NO Sounds to Process!
@@ -136,6 +209,19 @@ _RLMisc1200:
 	ibt r0,#1
 ;	from	r0
 	stb (r1)
+	if !TWOPLAYERS	; (split screen)
+	if useMULTIPLAYER != 0
+	iwt r1,#lo16(P2SaveA+(PlayerHurt-PlayerJoyOld))	; and player 2's (P2Save):
+	stb (r1)	;  else it made one pain sound only
+	endif
+	endif
+;
+;	(this port) The tints (above): split screen, each player's half
+;
+	%halftint(HurtStart1, PickStart1, BerserkCount, RadCount, Tints)
+	if !TWOPLAYERS	; (split screen)
+	%halftint(HurtStart2, PickStart2, P2SaveA+BerserkCount-PlayerJoyOld, P2SaveA+RadCount-PlayerJoyOld, Tints+3)
+	endif
 
 ;
 ;	* * * * * * *       CALCULATE FRAMES_PER_SECOND <-> SPEED RATIO       * * * * * * *
@@ -227,7 +313,7 @@ macro NMRAND()
 	getb
 endmacro
 
-	%align_pad(9, 16, (_RLNightmare-_RLNM1000)&$0F)
+	%align_pad(16, (_RLNightmare-_RLNM1000)&$0F)
 _RLNightmare:
 	move !rNMFPS,r7	; FPSCount
 	iwt !rNMObj,#lo16(_RLMObjects)	; (slot 0 is the player)

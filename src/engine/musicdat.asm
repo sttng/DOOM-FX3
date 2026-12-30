@@ -23,6 +23,9 @@ _MusicChunks:
 	check bankcross off		; chunks are addressed with 24-bit pointers
 	incbin "data/RLDATA/MUSIC/MUSIC_C"
 	check bankcross full
+	if !MERGED	; (both engines in one ROM: the chunks are shared, this
+	%section(MUSIC_DRIVER)	;  code is each engine's own)
+	endif
 
 ;
 ;	* * * * * * *       RELOCATE THE TURBO SOUND DATA POINTERS       * * * * * * *

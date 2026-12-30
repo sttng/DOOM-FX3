@@ -30,35 +30,56 @@
 ;	gave an effect number past the turbo table (140), and the SNES hung
 ;	streaming that "turbo sound" (Plutonia MAP11).
 ;
-_RLSoundEffect:
-	inc r3	; No sound effect?
-	beq _RLSE8000	; Yes: return (the dec below runs either way)
-	dec r3
+;	r0 = max(|PlayerX - SoundOriginX|, |PlayerY - SoundOriginY|).
+;	Uses r1.
 ;
-;	>>>   CALCULATE DISTANCE TO SOUND ORIGIN   <<<
-;
-	lms r0,(ViewX&$FFFF)	; Get |(ViewX - SoundOriginX)|
-;	with	r0
+	macro sedist(pobj)
+	lm r0,(<pobj>+rloX+2&$FFFF)
 	sub r4
-	bpl _RLSE1200
+	bpl ?x
 	nop
-;	with	r0
 	not
 	inc r0
-_RLSE1200:
-	lms r1,(ViewY&$FFFF)	; Get |(ViewY - SoundOriginY)|
+?x:
+	lm r1,(<pobj>+rloY+2&$FFFF)
 	with r1
 	sub r6
-	bpl _RLSE1400
+	bpl ?y
 	nop
 	with r1
 	not
 	inc r1
-_RLSE1400:
-;	from	r0				; |X| >= |Y|?
+?y:
 	cmp r1
-	bge _RLSE1600	; Yes
-	moves r0,r1	; |Y| > |X|
+	bge ?m
+	nop
+	move r0,r1
+?m:
+	endmacro
+
+_RLSoundEffect:
+	inc r3	; No sound effect?
+	bne ._go	; (the dec below runs either way)
+	dec r3
+	jmp r11	; Yes: return
+	nop
+._go:
+;
+;	>>>   CALCULATE DISTANCE TO SOUND ORIGIN   <<<
+;
+	if !TWOPLAYERS	; (split screen)
+	%sedist(PlayerObject)	; The nearer player's distance
+	sm (SEDist&$FFFF),r0	;  (originally the view's)
+	%sedist(PlayerObject2)
+	lm r1,(SEDist&$FFFF)
+	cmp r1
+	blt _RLSE1600
+	nop
+	move r0,r1
+	else	; (one player)
+	%sedist(PlayerObject)	; The player's distance (originally the view's)
+	endif
+
 _RLSE1600:
 	iwt r1,#1024	; Maximum Hearing Distance
 ;	from	r0

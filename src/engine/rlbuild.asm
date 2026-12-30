@@ -60,7 +60,7 @@ _RLBuildA:
 ;	>>>   REALITY_ENGINE BUILD DISPLAY   <<<
 ;
 _RLBuild:
-	lms r0,(AutoMapMode&$FFFF)	; AUTOMAP Active?
+	lm r0,(ViewAutoMap&$FFFF)	; AUTOMAP Active? (the view's player's)
 	if useHIGHDETAIL != 0
 	lm r1,(DetailLevel&$FFFF)	; DETAIL Level
 	endif

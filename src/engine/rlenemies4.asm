@@ -27,7 +27,7 @@
 ;
 ;	* * * * * * *       ENEMIES MOVEMENT       * * * * * * *
 ;
-	%align_pad(10, 16, (_RLEM10000-_RLEnemiesMoveAlign)&$0F)	; align 16,(_RLEM10000-_RLEnemiesMoveAlign)&$0f
+	%align_pad(16, (_RLEM10000-_RLEnemiesMoveAlign)&$0F)	; align 16,(_RLEM10000-_RLEnemiesMoveAlign)&$0f
 ;
 ;	>>>   FINISHED ENEMIES MOVEMENT   <<<
 ;

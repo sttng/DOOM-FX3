@@ -83,7 +83,7 @@ _RLGetXYSector:
 	!rY = r8	; Y Coordinate
 	!rBSPBase = r5	; Pointer to BSP BASE
 
-	%align_pad(10, 16, (_RLGetXYArea-_RLGetXYAreaAlign)&$0F)
+	%align_pad(16, (_RLGetXYArea-_RLGetXYAreaAlign)&$0F)
 _RLGetXYArea:
 	ibt r0,#lo16(EMBSP+2)	; Bank of EM Data
 	assert (lo16(EMBSP+2))&$FFFF < $80 || (lo16(EMBSP+2))&$FFFF >= $FF80, "ibt: value does not fit a signed byte"
@@ -250,7 +250,7 @@ _RASO200:
 	!rTObj = r13	; Pointer to Target RLObject (FIXED ONLY)
 	!rTObjSectorData = r1	; Target RLObject SectorData (FIXED ONLY)
 
-	%align_pad(3, 16, (_RLRemSectorFObject-_RLRemSectorObjectAlign)&$0F)
+	%align_pad(16, (_RLRemSectorFObject-_RLRemSectorObjectAlign)&$0F)
 _RLRemSectorFObject:
 	with !rTObjSectorData	; R1 = SectorData.FirstObject
 	%add_i(rlsdObjects)
@@ -338,7 +338,7 @@ _RRSO820:
 	!rX = r7	; Birth RLObject X Coordinate
 	!rY = r8	; Birth RLObject Y Coordinate
 
-	%align_pad(12, 16, (_RLBirthSectorFObject-_RLBirthSectorFObjectAlign)&$0F)
+	%align_pad(16, (_RLBirthSectorFObject-_RLBirthSectorFObjectAlign)&$0F)
 _RLBirthSectorFObject:
 	iwt !rMObjData,#lo16(modBarrelExp)	; Birth RLObject MObjData
 ;

@@ -49,7 +49,7 @@ _RLPreLightsTaskCode:
 	iwt r1,#lo16(_RLSectorData)
 	with !rSectorData0
 	add r1
-	lms !rFPSCount,(FPSCount+RLGSUSNESXVarsO&$FFFF)	; Get FPSCount
+	lms !rFPSCount,(FPSCount+!RLGSUSNESXVarsO&$FFFF)	; Get FPSCount
 	lms !rFPSRatio,(FPSRatio&$FFFF)	; Get FPSRatio
 	move !rSectorData,!rSectorData0
 	jmp r11	; Return to Caller

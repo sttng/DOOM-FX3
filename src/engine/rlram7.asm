@@ -61,6 +61,7 @@ MsgDataA:	%ds(1*2)	; MessageText
 MsgDataB:	%ds(1*2)
 MsgDataC:	%ds(1*2)
 MsgCount:	%ds(1*2)	; Message Display Counter
+	assert MsgDataB-MsgDataA == 2 && MsgDataC-MsgDataA == 4 && MsgCount-MsgDataA == 6, "MsgDataA/B/C, MsgCount: in a row (rldraw2.asm msgptr)"
 
 
 ;
@@ -452,8 +453,6 @@ PlayerFace:	%ds(1*2)	; Player's Face
 PlayerKeys:	%ds(1)	; Player's Keys
 PlayerArms:	%ds(1)	; Player's Weapons
 ;
-RLRGB:	%ds(1*2)	; Current Desired RGB
-;
 WeaponType:	%ds(1*2)	; Type of Weapon (wtType)
 WeaponFrame:	%ds(1*2)	; Weapon Frame
 WeaponX:	%ds(1*2)	; Weapon Sprite X Coordinate
@@ -516,10 +515,8 @@ RLGSUXVarsE:
 ;	* * * * * * *       VARIABLE BLOCK TRANSFERRED FROM SNES       * * * * * * *
 ;
 RLGSUSNESXVars:
-	%ds(12)	; ds.b (RLSNESXVarsE-RLSNESXVars)
-	assert 12 == (RLSNESXVarsE-RLSNESXVars), "cached ds size is stale (tools/fixup.py)"
-	RLGSUSNESXVarsO = $6FFACE	; to get SNES from GSU
-	assert (RLGSUSNESXVarsO&$FFFFFF) == ((RLGSUSNESXVars-RLSNESXVars)&$FFFFFF), "cached constant RLGSUSNESXVarsO is stale (tools/fixup.py)"
+	%cachedds(RLSNESXVars, 1, RLSNESXVarsE-RLSNESXVars)
+	!RLGSUSNESXVarsO = RLGSUSNESXVars-RLSNESXVars	; to get SNES from GSU (no parentheses: GSU lms operands)
 ;
 ;	>>>   MORE SHORT PAGE VARIABLES (this port)   <<<
 ;
@@ -539,17 +536,87 @@ RAM7AEnd:
 ;
 	%section(RAM7B)
 RAM7BStart:
-_RLSlopeYInvTable:	%ds(RLViewPixY*2)	; Slope Y Inverse Table
+;
+;	(this port) One RAM map: the variables both engines have come first,
+;	at the same addresses in both (tools/enginecheck.py checks it); the
+;	slope table, whose size is the view's, and what only the split screen
+;	has follow them.
+;
 RLGSUSounds:	%ds((MaxRLSounds*rlseSize))	; GSU Sound Effects Table
 RLNumRumbles:	%ds(1*2)	; (this port) #Rumble requests (rumble.asm), then
 RLGSURumbles:	%ds(MaxRLRumbles)	;  the requests (copied with the count)
 RLRumbleTemp:	%ds(2)	; _RLAddRumble: the request
 _RLProjectileMoves:	%ds(((MaxRLMoveProjectiles+1))*2)	; Moving Projectiles
 _RLProjectileMovesE:
+;
+;	(this port) The view being drawn (rlmisc2.asm _RLMisc2; split screen:
+;	view 2 in rlsplit.asm _RLView2): its player's variables
+;
+ViewObject:	%ds(1*2)	; The RLObject whose view is being drawn
+ViewAutoMap:	%ds(1*2)	;  its player's AutoMapMode
+ViewInvul:	%ds(1*2)	;  its player's InvulnerableCount (the invulnerability colour map)
+VObjPool:	%ds(1*2)	;  its pool of visible objects
+;
+;	(this port) The palette effects as colour maths (rlmisc.asm %halftint):
+;
+HurtStart1:	%ds(1*2)	; RLFrame|1 of player 1's last hit (_RLDamagePlayer; split screen: _RLPlayerImage too)
+HurtStart2:	%ds(1*2)	;  player 2's
+PickStart1:	%ds(1*2)	; RLFrame|1 of player 1's last item pickup (rlmove7.asm)
+PickStart2:	%ds(1*2)	;  player 2's
+Tints:	%ds(2*3)	; COLDATA red, green, blue: player 1's (split screen: then player 2's)
+
 
 ;	org $700340
 	if usePATCH != 0
 PTRAM7B:	%ds(64)
+	endif
+;
+_RLSlopeYInvTable:	%ds(RLViewPixY*2)	; Slope Y Inverse Table
+	if !TWOPLAYERS	; (split screen)
+PlayerPassNo:	%ds(1*2)	; 0 = player 1's turn in the frame, 1 = player 2's
+ViewNo:	%ds(1*2)	; 0 = view 1 being drawn, 1 = view 2
+DWImg2:	%ds(1*2)	;  the frame's first image, while the second is drawn
+DWThird:	%ds(1*2)	;  the third's first column
+DWType:	%ds(1*2)	;  WeaponType
+DWSwayX:	%ds(1*2)	;  half WeaponXOffset
+DWSwayY:	%ds(1*2)	;  half WeaponYOffset
+DWRet:	%ds(1*2)	;  return address
+PlayerStarts:	%ds(2*6)	; X, Y, angle of player 1's and player 2's starts
+RSRet:	%ds(1*2)	; _RLRespawnPlayer: return address
+RSStart:	%ds(1*2)	;  the player's start (PlayerStarts entry)
+DCRet:	%ds(1*2)	; _RLDamageCoop: return address
+DCDmg:	%ds(1*2)	;  damage
+DCObj:	%ds(1*2)	;  the player hit
+DCOld:	%ds(1*2)	;  the player whose turn it is
+DCSave:	%ds(6*2)	;  r2, r5, r7, r10, r12, r3
+;
+;	The other player's variables: _RLSwapPlayers exchanges
+;	them with the engine's (one player at a time is "the player").  The
+;	parts in the order of _RLSwapPlayers' ranges; P2Input is written by the
+;	CPU every frame (player 2's PlayerJoy, PlayerMouseX/Y).
+;
+P2Save:
+P2SaveA:	%ds(32)	; PlayerJoyOld .. PlayerHurt (NumItems-PlayerJoyOld)
+P2SaveB:	%ds(24)	; WeaponData .. LightAdjust (AutoMapScale-WeaponData)
+P2SaveC:	%ds(10)	; PlayerAmmo .. PlayerArms (WeaponType-PlayerAmmo)
+P2SaveD:	%ds(12)	; WeaponType .. AutoMapMode (AutoMapMode+2-WeaponType)
+P2SaveE:	%ds(2)	; InvisibleCount
+P2SaveF:	%ds(2)	; PlayerFallV
+P2Input:	%ds(6)	; PlayerJoy, PlayerMouseX, PlayerMouseY (from the CPU)
+P2SaveG:	%ds(2)	; MouseTurn (player 2: none)
+P2SaveH:	%ds(8)	; MsgDataA/B/C, MsgCount
+P2SaveEnd:
+VObjHead1:	%ds(1*2)	;  view 1's VObjListStart (player 1's auto-aim)
+BCOPlayer:	%ds(1*2)	; _RLBuildCheckObjs: the player being checked
+PIObj:	%ds(1*2)	; _RLPlayerImage: the player object
+PIRet:	%ds(1*2)	;  return address
+PIR11:	%ds(1*2)	;  the caller's r11
+PISave:	%ds(8*2)	;  r2-r8, r14
+SEDist:	%ds(1*2)	; _RLSoundEffect: player 1's distance
+P2Carry:	%ds(9*2)	; player 2's inventory (rage.asm: _RLP2FromP1, _RLP2Exit)
+P2CRet:	%ds(1*2)	; _RLP2Carry: return address
+DeathStart1:	%ds(1*2)	; _RLPlayerImage: RLFrame of player 1's death (0 = alive)
+DeathStart2:	%ds(1*2)	;  player 2's
 	endif
 ;
 
@@ -563,68 +630,130 @@ RAM7BEnd:
 	%section(RAM7C)
 RAM7CStart:
 _RLGSUChrDef:	;ds.b	(RLCharX/3*20*64)			 ; Draw ChrDef
-	_RLGSUChrDefEnd = $703080
-	assert (_RLGSUChrDefEnd&$FFFFFF) == ((_RLGSUChrDef+(RLCharX/3*20*64)-((20-RLViewCharY)*64))&$FFFFFF), "cached constant _RLGSUChrDefEnd is stale (tools/fixup.py)"
+	%cached(_RLGSUChrDefEnd, _RLGSUChrDef+(RLCharX/3*20*64)-((20-RLViewCharY)*64))
 	RAM7CEnd = _RLGSUChrDefEnd
 
 
 ;
 ;	* * * * * * *       RAM7 UNUSED CHARDEF MEMORY       * * * * * * *
 ;
-	RAM7CnSIZE = ((20-RLViewCharY)*64)
+;	The FX draws a third of the view into 9 columns of 20 characters.  The
+;	view is 18 rows, so rows 18-19 of each column are free: RAM7C1-7 (this
+;	port: the same variables at the same addresses in both engines; column 0
+;	is the split screen's).  A view of the split screen is 9 rows: its rows
+;	9-17 are free too, for what only the split screen has (RAM7S0, RAM7S4,
+;	RAM7S7).  tools/sections.json places the sections there.
+;
+	RAM7CnSIZE = ((20-RLViewsCharY)*64)	; A hole both engines have (128 bytes)
+	if !TWOVIEWS	; (split screen)
+	RAM7SnSIZE = ((RLViewsCharY-RLViewCharY)*64)	; The split screen's own part of a hole (576 bytes)
 
-	%section(RAM7C0)
-RAM7C0Start:
-SingleBitArray:	%ds(8)	; Single Bit Array
-RAM7C0End:
-	assert RAM7C0End-RAM7C0Start <= ((20-RLViewCharY)*64), "RAM7C0 overflows its screen buffer hole"
+	%section(RAM7S0)
+RAM7S0Start:
+	assert RAM7S0Start == _RLGSUChrDef+(0*20*64)+(RLViewCharY*64), "RAM7S0 is not at its column's screen buffer hole"
+;
+;	View 1's visible objects: they must last until player 1
+;	aims in the next frame, after view 2's BSP has overwritten _RLVObjList's
+;	overlay (the area/segment list).  Column 0's whole hole, rows 9-19.
+;
+_RLVObjList1:	%ds((MaxRLVObjs*rlqSize))
+RAM7S0End:
+	assert RAM7S0End-RAM7S0Start <= RAM7SnSIZE+RAM7CnSIZE, "RAM7S0 overflows its screen buffer hole"
+
+	%section(RAM7S4)
+RAM7S4Start:
+	assert RAM7S4Start == _RLGSUChrDef+(4*20*64)+(RLViewCharY*64), "RAM7S4 is not at its column's screen buffer hole"
+;
+;	Deathmatch: copied/cleared at every level start
+;
+GameMode:	%ds(1*2)	; _GameMode (rlram1.asm): 0 = co-op; deathmatch: gmDM (+ gmMonsters)
+Frags1:	%ds(1*2)	; Player 1's frags in this level
+Frags2:	%ds(1*2)	; Player 2's
+DmgSrc:	%ds(1*2)	; The player object doing the damage being dealt (0 = none: a monster, a barrel)
+DCHealth:	%ds(1*2)	; _RLDamageCoop: the hit player's health before the hit
+DCSrc:	%ds(1*2)	;  DmgSrc at the hit
+DMStartN:	%ds(1*2)	; #Deathmatch starts in the level (rlobjects.asm)
+DMKeep:	%ds(1*2)	; rlmove7.asm: the weapon being picked up stays
+DMStarts:	%ds(MaxDMStarts*6)	;  their X, Y, angle
+RAM7S4End:
+	assert RAM7S4End-RAM7S4Start <= RAM7SnSIZE, "RAM7S4 overflows its screen buffer hole"
+
+	%section(RAM7S7)
+RAM7S7Start:
+	assert RAM7S7Start == _RLGSUChrDef+(7*20*64)+(RLViewCharY*64), "RAM7S7 is not at its column's screen buffer hole"
+;
+;	Each radius damage's player (DmgSrc: 0 = none), at the same
+;	offset from its entry (rlmobjects2.asm, rlradius.asm): the 128 bytes
+;	before _RLRadiusDamages, the end of this hole
+;
+	RDOwnerOfs = $FF80	; (-$80, a 16-bit offset)
+	%ds(RAM7SnSIZE-($10000-RDOwnerOfs))
+_RLRadiusOwners:	%ds((MaxRLRadiusDamages+1)*6)
+RAM7S7End:
+	assert RAM7S7End-RAM7S7Start <= RAM7SnSIZE, "RAM7S7 overflows its screen buffer hole"
+
+	%section(RAM7C)	; (both engines in the same section again)
+	endif
 
 	%section(RAM7C1)
 RAM7C1Start:
+	assert RAM7C1Start == _RLGSUChrDef+(1*20*64)+(RLViewsCharY*64), "RAM7C1 is not at its column's screen buffer hole"
 _RLMoveSectors:	; Movement Sectors List
 _RLCheckObjs:	%ds(((63+1))*2)	; CheckFloor/CheckCeiling Objects
 RAM7C1End:
+	assert RAM7C1End-RAM7C1Start <= RAM7CnSIZE, "RAM7C1 overflows its screen buffer hole"
 
 	%section(RAM7C2)
 RAM7C2Start:
+	assert RAM7C2Start == _RLGSUChrDef+(2*20*64)+(RLViewsCharY*64), "RAM7C2 is not at its column's screen buffer hole"
 _RLUseLines:	%ds(((MaxRLUseLines+1))*2)	; Maximum Use Lines
 RAM7C2End:
+	assert RAM7C2End-RAM7C2Start <= RAM7CnSIZE, "RAM7C2 overflows its screen buffer hole"
 
 	%section(RAM7C3)
 RAM7C3Start:
+	assert RAM7C3Start == _RLGSUChrDef+(3*20*64)+(RLViewsCharY*64), "RAM7C3 is not at its column's screen buffer hole"
 _RLEnemyTargets:	%ds(((MaxRLTargetEnemies+1))*2)	; Targetting Enemies
 _RLEnemyTargetsE:
 _RLEnemyMoves:	%ds(((MaxRLMoveEnemies+1))*2)	; Moving Enemies
 _RLEnemyMovesE:
+SingleBitArray:	%ds(8)	; Single Bit Array (this port: here in both engines; column 0's hole is the split screen's)
 RAM7C3End:
-	assert RAM7C3End-RAM7C3Start <= ((20-RLViewCharY)*64), "RAM7C3 overflows its screen buffer hole"
+	assert RAM7C3End-RAM7C3Start <= RAM7CnSIZE, "RAM7C3 overflows its screen buffer hole"
 
 	%section(RAM7C4)
 RAM7C4Start:
+	assert RAM7C4Start == _RLGSUChrDef+(4*20*64)+(RLViewsCharY*64), "RAM7C4 is not at its column's screen buffer hole"
 PVSRowBuf:	%ds(32)	; (this port) Visibility row of the player's sector, copied from the level RAM image or the GamePak ROM
 RAM7C4End:
-	assert RAM7C4End-RAM7C4Start <= ((20-RLViewCharY)*64), "RAM7C4 overflows its screen buffer hole"
+	assert RAM7C4End-RAM7C4Start <= RAM7CnSIZE, "RAM7C4 overflows its screen buffer hole"
 
 	%section(RAM7C5)
 RAM7C5Start:
+	assert RAM7C5Start == _RLGSUChrDef+(5*20*64)+(RLViewsCharY*64), "RAM7C5 is not at its column's screen buffer hole"
 _RLEnemyAttacks:	%ds(((MaxRLAttackEnemies+1))*4)	; Attacking Enemies
 _RLEnemyAttacksE:
 AMLevelText:	%ds((((RLCharX+3+1)/2))*2)	; Overlay ASCII Text
 RAM7C5End:
-	assert RAM7C5End-RAM7C5Start <= ((20-RLViewCharY)*64), "RAM7C5 overflows its screen buffer hole"
+	assert RAM7C5End-RAM7C5Start <= RAM7CnSIZE, "RAM7C5 overflows its screen buffer hole"
 
 	%section(RAM7C6)
 RAM7C6Start:
+	assert RAM7C6Start == _RLGSUChrDef+(6*20*64)+(RLViewsCharY*64), "RAM7C6 is not at its column's screen buffer hole"
 _RLEnemyBirths:	%ds((MaxRLBirthEnemies+1)*6)	; Birthing Enemies
 RAM7C6End:
-	assert RAM7C6End-RAM7C6Start <= ((20-RLViewCharY)*64), "RAM7C6 overflows its screen buffer hole"
+	assert RAM7C6End-RAM7C6Start <= RAM7CnSIZE, "RAM7C6 overflows its screen buffer hole"
 
 	%section(RAM7C7)
 RAM7C7Start:
+	assert RAM7C7Start == _RLGSUChrDef+(7*20*64)+(RLViewsCharY*64), "RAM7C7 is not at its column's screen buffer hole"
 _RLRadiusDamages:	%ds((MaxRLRadiusDamages+1)*6)	; Radius Damages
 _RLRadiusDamagesE:
+	if !TWOPLAYERS	; (split screen)
+	assert _RLRadiusOwners+($10000-RDOwnerOfs) == _RLRadiusDamages, "_RLRadiusOwners: not RDOwnerOfs from _RLRadiusDamages"
+	endif
 RAM7C7End:
-	assert RAM7C7End-RAM7C7Start <= ((20-RLViewCharY)*64), "RAM7C7 overflows its screen buffer hole"
+	assert RAM7C7End-RAM7C7Start <= RAM7CnSIZE, "RAM7C7 overflows its screen buffer hole"
 
 
 ;
@@ -645,7 +774,12 @@ _RLSectorData:	%ds((MaxRLSectors*rlsdSize))	;!MUST BE FIRST! ; Sector Data Block
 ;
 PlayerObject:	; Player's Object
 	assert (pc()&1) == 0, "GSU RAM objects must be word aligned (ldw/stw)"
+	if !TWOPLAYERS	; (split screen)
+_RLMObjects:	%ds(rloSize)	; Movable Objects
+PlayerObject2:	%ds(((MaxRLMObjects-1)*rloSize))	; Player 2's object: movable slot 1
+	else	; (one player)
 _RLMObjects:	%ds((MaxRLMObjects*rloSize))	; Movable Objects
+	endif
 _RLMObjectsE:
 _RLObjects:	%ds((MaxRLFObjects*rloSize0))	; Fixed Objects
 _RLObjectsE:
@@ -752,8 +886,7 @@ RAM7DEnd2:
 	base RAM7DEnd2
 	; load RAM7DEnd2
 _RLClipZoneList:	%ds((MaxRLClipZones*rlczSize))	; ClipZone List
-	%ds(0)	; ds.b (((*-$708000)>>31)*($708000-*))
-	assert 0 == (((pc()-$708000)>>31)*($708000-pc())), "cached ds size is stale (tools/fixup.py)"
+	%cachedds(RAM7Pad, 1, ((pc()-$708000)>>31)*($708000-pc()))
 	; PAD TO $8000!
 _RLAreaSegList:	;ds.b	((MaxRLVAreas*rlasSize)+(MaxRLSegs*rluSize)) ; Area/Segment List
 _RLAreaSegListE:
@@ -798,8 +931,9 @@ _RLWalls:	; Wall PlotData
 ;	plot data above _RLWalls ends below _RLPlotDataEnd (checked by
 ;	_RLDrawWalls, never reached in any level, and _RLAddFloorPlot).
 	_RLPlotDataEnd = $70FFF0	; (16 bytes left: the 16-bit pointers never wrap)
-	_RLBandBuffer = RAMWALLCMAPS-(4*RLViewPixY)	; (this port: in bank $71, below the walls' colour maps)
-	assert _RLBandBuffer == RAMIMAGEEND, "savegame.inc RAMIMAGEEND: the band buffer starts there"
+	_RLBandBuffer = RAMIMAGEEND	; (this port: in bank $71, between the level RAM image and the walls' colour maps;
+				;  the same address in both engines: the split screen uses half of it)
+	assert _RLBandBuffer+(4*RLViewPixY) <= RAMWALLCMAPS, "savegame.inc RAMIMAGEEND: the band buffer runs into the walls' colour maps"
 	assert RAMWALLCMAPS+(33*256) <= SAVEBASE, "the walls' colour maps run into the save area"
 
 	_RLVClipZone = $710000	; VSeg ClipZones (grow down from the top of bank $70)

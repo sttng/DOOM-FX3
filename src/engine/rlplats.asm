@@ -52,7 +52,7 @@ _RIPS200:
 ;
 ;	* * * * * * *       ADD A PLATFORM TASK STRUCTURE       * * * * * * *
 ;
-	%align_pad(4, 16, (_RLAddPlatformTask-_RAPT200)&$0F)
+	%align_pad(16, (_RLAddPlatformTask-_RAPT200)&$0F)
 _RLAddPlatformTask:
 	iwt !rTaskData,#lo16(_RLPlatTasks)	; Pointer to PlatTaskData
 
@@ -91,7 +91,7 @@ _RLRemPlatformTask:
 ;
 ;	rSectorData = SectorData of Platform
 ;
-	%align_pad(10, 16, (_RLFindPlatformTask-_RFPT200)&$0F)
+	%align_pad(16, (_RLFindPlatformTask-_RFPT200)&$0F)
 _RLFindPlatformTask:
 	iwt !rTaskData,#lo16(_RLPlatTasks)	; Pointer to PlatTaskData
 	ibt r1,#MaxRLMPlats
@@ -138,7 +138,7 @@ _TPlatform:
 	%add_i(rlmData)
 	to !rTaskData
 	ldw (r0)
-	lms !rFPSCount,(FPSCount+RLGSUSNESXVarsO&$FFFF)	; Get FPSCount
+	lms !rFPSCount,(FPSCount+!RLGSUSNESXVarsO&$FFFF)	; Get FPSCount
 	lms !rFPSRatio,(FPSRatio&$FFFF)	; Get FPSRatio
 ;
 ;	>>>   CALL PLATFORM TASK STATE CODE   <<<

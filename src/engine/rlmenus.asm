@@ -19,7 +19,7 @@
 	incsrc "src/include/savegame.inc"
 	incsrc "data/RLDATA/COMP/menus.inc"	; (tools/menus.py)
 	incsrc "data/RLDATA/COMP/menusls.inc"	; (tools/menus.py ls)
-	incsrc "src/include/dmlevels.inc"	; the level select (level select cheat)
+	incsrc "src/include/dmlevels.inc"	; the level selects (deathmatch, level select cheat)
 
 
 	%section(ENGINE)
@@ -166,7 +166,7 @@ _RLM1540:
 ;	>>>   MENU MAP DATA   <<<
 ;
 	rep #$20		; mode 'A!'
-	ldx.w #(((RLViewCharY-RLStatCharY)*32)-1)*2
+	ldx.w #((RLMenuBufCharY*32)-1)*2
 	lda.w #0
 _RLM1600:
 	sta.l MenuDeCompBuffer,x
@@ -184,28 +184,43 @@ _RLM1600:
 	xba
 	lda.b [MenuData],y
 	rep #$20		; mode 'A!'
-	ldy.w #lo16(MenuDeCompBuffer)
+	ldy.w #lo16(MenuDeCompBuffer+(RLMenuRow*32*2))
 	jsl.l DeCompress
 	lda.w ViewB	; DRAWA/B?
 	and.w #$00FF
 	beq _RLM1640	; Yes, Don't Adjust Characters
-	ldx.w #(((RLViewCharY-RLStatCharY)*32)-1)*2	; Adjust Base of Characters
+	ldx.w #((RLMenuCharY*32)-1)*2	; Adjust Base of Characters
 _RLM1620:
-	lda.l MenuDeCompBuffer,x
+	lda.l MenuDeCompBuffer+(RLMenuRow*32*2),x
 	clc
 	adc.w #((vmCHRD-((vmCHRD>>12)<<12))/(32/2))
-	sta.l MenuDeCompBuffer,x
+	sta.l MenuDeCompBuffer+(RLMenuRow*32*2),x
 	dex
 	dex
 	bpl _RLM1620
 _RLM1640:
+	lda.l MenuDeCompBuffer+(RLMenuRow*32*2)	; The menu's blank (its top left
+	ldx.w #((RLMenuRow*32)-1)*2	;  cell) in the views' rows above it (the game's
+_RLM1650:	;  overlay there would show the menu's
+	sta.l MenuDeCompBuffer,x	;  characters as garbage)
+	dex
+	dex
+	bpl _RLM1650
+	if RLMenuRow+RLMenuCharY < RLMenuBufCharY	; ... and below it (split screen: 2 rows)
+	ldx.w #(((RLMenuBufCharY-RLMenuRow-RLMenuCharY)*32)-1)*2
+_RLM1660:
+	sta.l MenuDeCompBuffer+((RLMenuRow+RLMenuCharY)*32*2),x
+	dex
+	dex
+	bpl _RLM1660
+	endif
 	jsr.w _RLMenuWaitVBlank	; Wait for VBlank
 	; mode 'a'
 	ldx.w #lo16(MenuDeCompBuffer)
 	stx.w DMA0A1L
-	ldx.w #(vmMAP2+(4*32*2/2))
+	ldx.w #vmMENUMAP
 	stx.w VMADDL
-	ldx.w #((RLViewCharY-RLStatCharY)*32*2)
+	ldx.w #(RLMenuBufCharY*32*2)
 	stx.w DMA0NUML
 	lda.b #1
 	sta.w MDMAEN
@@ -265,7 +280,7 @@ _RLM2000:
 	rep #$20		; mode 'A!'
 	lda.b MenuItem	; Position MenuSkull
 	jsr.w _RLMenuSkull
-	jsr.w _RLLMCRedraw	; (this port) The level select: the level line
+	jsr.w _RLLMCRedraw	; The level selects: the level line
 	lda.w JOY1Stat	; JOY1Status
 	and.w #$00FF
 	beq _RLM2200	; Joystick ($00)?  Else MOUSE
@@ -283,6 +298,9 @@ _RLM2120:
 	bra _RLM2400
 _RLM2200:
 	lda.w JOY1
+	if !TWOPLAYERS	; (split screen)
+	ora.w JOYP2	; either controller
+	endif
 _RLM2400:
 	cmp.b MenuJoyOld	; Same as Last?
 	beq _RLM2000	; Yes, Wait for Change!
@@ -307,7 +325,6 @@ _RLM2550:
 	jmp.w _RLM2000	; Wait for Change!
 _RLM2600:
 	lda.b MenuJoyOld
-
 
 ;
 ;	* * * * * * *       ESCAPE       * * * * * * *
@@ -448,7 +465,7 @@ _RLM9100:
 ;	>>>   REBUILD STATUS BAR OVERLAY   <<<
 ;
 	lda.w #((vmCHR2B-vmCHR2)/(32/2))+$2000	; BG2 View Overlay
-	ldx.w #(((RLViewCharY-RLStatCharY)*32)-1)*2
+	ldx.w #((RLMenuBufCharY*32)-1)*2
 _RLM9200:
 	sta.l MenuDeCompBuffer,x
 	dex
@@ -461,7 +478,7 @@ _RLM9200:
 	stz.w HDMAEN_S	; Disable HDMAs
 	stz.w HDMAEN	; Stop Active HDMAs before GDMA!
 	ldx.w #lo16(MenuDeCompBuffer)
-	ldy.w #(vmMAP2+(4*32*2/2))
+	ldy.w #vmMENUMAP
 	lda.b #$E0
 	sta.w COLDATA
 	lda.b #$13
@@ -470,7 +487,7 @@ _RLM9200:
 	sta.w BG12NBA
 	stx.w DMA0A1L
 	sty.w VMADDL
-	ldx.w #((RLViewCharY-RLStatCharY)*32*2)
+	ldx.w #(RLMenuBufCharY*32*2)
 	stx.w DMA0NUML
 	lda.b #1
 	sta.w MDMAEN
@@ -799,6 +816,20 @@ _RLMMCHealth:
 	; mode 'AX'
 _RLMMCNewGame:
 	pla	; Fix Stack
+	if !MERGED	; (both engines in one ROM)
+	if !SPLIT	; (split screen)
+	lda.w _GameMode
+	ora.w #mpMULTI
+	sta.w MenuGameMode
+	lda.w #1
+	else	; (one player)
+	stz.w MenuGameMode
+	lda.w #0
+	endif
+	sta.b MenuItem	; (Single Player / Multiplayer: this game's under the skull)
+	lda.w #lo16(_RLNewGameMenuData)	; NEW GAME MENU!
+	jmp.w _RLMenus2
+	endif
 _RLEMCSkillMenu:
 	lda.w MenuSkillLevel	; Item
 	sta.b MenuItem
@@ -850,6 +881,21 @@ _RLSMCInit:
 ;
 	; mode 'AX'
 _RLSMCSkillLevel:
+	if !MERGED	; (both engines in one ROM)
+	lda.w MenuGameMode	; Deathmatch: monsters or not
+	and.w #gmDM
+	beq ._co
+	pla	; Fix Stack
+	lda.b MenuItem	; Remember Skill Level
+	sta.w MenuSkillLevel
+	lda.w MenuGameMode
+	and.w #gmMonsters
+	lsr a
+	sta.b MenuItem
+	lda.w #lo16(_RLDMMenuData)	; DEATHMATCH MENU!
+	jmp.w _RLMenus2
+._co:
+	endif
 	!__d2 #= 0
 	if defined("RLEPISODELEN")	; (levels.inc)
 	if !RLEPISODELEN == 99
@@ -859,6 +905,10 @@ _RLSMCSkillLevel:
 	if !__d2 != 0	; (DOOM II/TNT/Plutonia: no episodes, as on the PC:
 	lda.b MenuItem	;  the skill starts MAP01, see _RLEMCEpisode)
 	sta.w MenuSkillLevel
+	if !MERGED	; (both engines in one ROM)
+	lda.w #0	; MAP01
+	jmp.w _RLMenuNewGame
+	endif
 	sta.w _SkillLevel
 	lda.w #($4C52&$00FF)	; NEW GAME! (level 0)
 	sta.w ExitLevel+!RLSNESGSUXVarsO
@@ -871,6 +921,23 @@ _RLSMCSkillLevel:
 	stz.b MenuItem
 	lda.w #lo16(_RLEpisodeMenuData)	; EPISODE MENU!
 	jmp.w _RLMenus2
+	if !MERGED	; (both engines in one ROM)
+;
+;	>>>   BACK: THE NEW GAME MENU (SINGLE PLAYER) OR THE MULTIPLAYER MENU   <<<
+;
+	; mode 'AX'
+_RLSMCBack:
+	lda.w MenuGameMode
+	bne ._mp
+	stz.b MenuItem	; Single Player
+	lda.w #lo16(_RLNewGameMenuData)	; NEW GAME MENU!
+	jmp.w _RLMenus2
+._mp:
+	and.w #gmDM	; Cooperative / Deathmatch
+	sta.b MenuItem
+	lda.w #lo16(_RLMPMenuData)	; MULTIPLAYER MENU!
+	jmp.w _RLMenus2
+	endif
 ;
 ;	>>>   MAIN MENU   <<<
 ;
@@ -913,7 +980,7 @@ _RLSlotMenuInit:
 	lda.w #((vmCHRD-((vmCHRD>>12)<<12))/(32/2))
 ._0:
 	ora.w #!SLOTFONT_PAL
-	ldx.w #lo16(MenuDeCompBuffer)+((((3*32)+6)*2))	; Into the menu's map (row 3, column 6)
+	ldx.w #lo16(MenuDeCompBuffer)+(((((RLMenuRow+3)*32)+6)*2))	; Into the menu's map (row 3, column 6)
 	ldy.w #0	; Blank: entry 0
 	jsl.l SlotMenuLines
 	jsr.w _RLMenuWaitVBlank	; Wait for VBlank
@@ -926,7 +993,7 @@ _RLSlotMenuInit:
 	sta.w DMA0INC
 	lda.b #lo16(VMDATAL)
 	sta.w DMA0DEST
-	ldx.w #lo16(MenuDeCompBuffer)+(3*32*2)
+	ldx.w #lo16(MenuDeCompBuffer)+((RLMenuRow+3)*32*2)
 	stx.w DMA0A1L
 	lda.b #bank(MenuDeCompBuffer)
 	sta.w DMA0A1B
@@ -986,7 +1053,7 @@ SlotMenuLines:
 ._2:
 	lda.b Temp4+2
 ._3:
-	sta.l (bank(MenuDeCompBuffer)<<16),x
+	sta.l 0+(bank(MenuDeCompBuffer)<<16),x
 	inx
 	inx
 	iny
@@ -1047,12 +1114,140 @@ _RLSMCLoad:
 	sec
 	rts
 
+
+	if !MERGED	; (both engines in one ROM)
 ;
-;	* * * * * * *       THE LEVEL SELECT       * * * * * * *
+;	* * * * * * *       NEW GAME (BOTH ENGINES IN ONE ROM)       * * * * * * *
 ;
-;	(this port) The level select cheat's (Which Level? in the main menu,
-;	cheats.asm): one item per level the set has (dmlevels.inc), its line in the
-;	slot font, UP/DOWN one level, LEFT/RIGHT nine.
+;	New Game -> Single Player / Multiplayer; Multiplayer -> Cooperative / Deathmatch;
+;	then the skill; a deathmatch then No monsters / With monsters and the level
+;	select (the levels the set has, as the title's, dmlevels.inc: its line in the
+;	slot font, UP/DOWN one level, LEFT/RIGHT nine).  The choices are kept in
+;	MenuGameMode; the game is the one-player engine's or the split screen's
+;	(handover.asm, when it is not this engine's).
+;
+;
+;	>>>   NEW GAME MENU   <<<
+;
+	; mode 'AX'
+_RLNMCSingle:
+	stz.w MenuGameMode	; SINGLE PLAYER: the skill menu
+	pla	; Fix Stack
+	jmp.w _RLEMCSkillMenu
+_RLNMCMulti:
+	pla	; Fix Stack
+	lda.w MenuGameMode	; MULTIPLAYER: co-op or deathmatch (as chosen last)
+	and.w #gmDM
+	sta.b MenuItem
+	lda.w #lo16(_RLMPMenuData)	; MULTIPLAYER MENU!
+	jmp.w _RLMenus2
+_RLNMCBack:
+	lda.w #1	; Back: the main menu, New Game
+	sta.b MenuItem
+	jsr.w _RLMainMenu	; MAIN MENU!
+	jmp.w _RLMenus2
+;
+;	>>>   MULTIPLAYER MENU   <<<
+;
+	; mode 'AX'
+_RLPMCCoop:
+	lda.w #mpMULTI	; COOPERATIVE: the skill menu
+	sta.w MenuGameMode
+	pla	; Fix Stack
+	jmp.w _RLEMCSkillMenu
+_RLPMCDeathmatch:
+	lda.w MenuGameMode	; DEATHMATCH (monsters or not: as chosen last): the skill menu
+	and.w #gmMonsters
+	ora.w #(mpMULTI|gmDM)
+	sta.w MenuGameMode
+	pla	; Fix Stack
+	jmp.w _RLEMCSkillMenu
+_RLPMCBack:
+	lda.w #1	; Back: the New Game menu, Multiplayer
+	sta.b MenuItem
+	lda.w #lo16(_RLNewGameMenuData)	; NEW GAME MENU!
+	jmp.w _RLMenus2
+;
+;	>>>   DEATHMATCH MENU   <<<
+;
+	; mode 'AX'
+_RLDMCMonsters:
+	lda.b MenuItem	; 0: gmDM, 1: gmDM+gmMonsters
+	asl a
+	ora.w #(mpMULTI|gmDM)
+	sta.w MenuGameMode
+	pla	; Fix Stack
+	lda.w DMLevel	; The level select, the level chosen last
+	cmp.w #RLDMLEVELS
+	bcc ._1
+	lda.w #0
+._1:
+	sta.b MenuItem
+	lda.w #lo16(_RLLevelMenuData)	; LEVEL MENU!
+	jmp.w _RLMenus2
+_RLDMCBack:
+	jmp.w _RLEMCSkillMenu	; Back: the skill menu
+;
+;	>>>   LEVEL SELECT   <<<
+;
+	; mode 'AX'
+_RLLMCLevel:
+	lda.b MenuItem	; The level: NEW GAME!
+	sta.w DMLevel
+	tax
+	lda.l RLDMLevelTable,x
+	and.w #$00FF
+	jmp.w _RLMenuNewGame
+_RLLMCBack:
+	lda.b MenuItem	; Back: the deathmatch menu (the level kept)
+	sta.w DMLevel
+	lda.w MenuGameMode
+	and.w #gmMonsters
+	lsr a
+	sta.b MenuItem
+	lda.w #lo16(_RLDMMenuData)	; DEATHMATCH MENU!
+	jmp.w _RLMenus2
+;
+;	>>>   NEW GAME: .A = THE FIRST LEVEL (MenuGameMode, MenuSkillLevel)   <<<
+;
+;	(from an item's code: .C = 1, the menus end and the game restarts; the other
+;	engine's game: handover.asm, no return)
+;
+	; mode 'AX'
+_RLMenuNewGame:
+	tay
+	lda.w MenuGameMode	; This engine's game?
+	and.w #mpMULTI
+	if !SPLIT	; (split screen)
+	bne ._here
+	else	; (one player)
+	beq ._here
+	endif
+	lda.w MenuGameMode	; No: the other engine's
+	ldx.w MenuSkillLevel
+	jml.l HandoverNewGame
+._here:
+	tya
+	xba
+	ora.w #($4C52&$00FF)	; NEW GAME!
+	sta.w ExitLevel+!RLSNESGSUXVarsO
+	lda.w MenuSkillLevel
+	sta.w _SkillLevel
+	if !TWOPLAYERS	; (split screen)
+	lda.w MenuGameMode	; Co-op or deathmatch (rage.asm: to GSU RAM at the level's start)
+	and.w #(gmDM|gmMonsters)
+	sta.w _GameMode
+	endif
+	sec
+	rts
+	endif
+;
+;	* * * * * * *       THE LEVEL SELECTS       * * * * * * *
+;
+;	The deathmatch's (both engines in one ROM) and (this port) the level select
+;	cheat's (Which Level? in the main menu, cheats.asm): one item per level the
+;	set has (dmlevels.inc), its line in the slot font, UP/DOWN one level,
+;	LEFT/RIGHT nine.
 ;
 	RLDMLEVELROW = 3	; The level line: menu row, column (tools/menus.py LEVEL_ROW/COL)
 	RLDMLEVELCOL = 6
@@ -1131,9 +1326,14 @@ _RLLMCRight:
 ;
 	; mode 'AX'
 _RLLMCRedraw:
-	lda.b MenuData	; The level select?
+	lda.b MenuData	; A level select?
+	if !MERGED	; (both engines in one ROM)
+	cmp.w #lo16(_RLLevelMenuData)
+	beq ._1
+	endif
 	cmp.w #lo16(_RLWarpMenuData)
 	bne ._9
+._1:
 	lda.b MenuItem	; A new level?
 	cmp.w MenuLevelShown
 	bne _RLLMCInit
@@ -1153,10 +1353,10 @@ _RLLMCInit:
 ._0:
 	ora.w #!SLOTFONT_PAL
 	sta.b Temp	; Slot font tile base
-	lda.l MenuDeCompBuffer+(0*32*2)	; Blank: the menu's top left cell
+	lda.l MenuDeCompBuffer+(RLMenuRow*32*2)	; Blank: the menu's top left cell
 	sta.b Temp+2
 	stz.b Temp+4	; (<>0: the text ended)
-	ldx.w #lo16(MenuDeCompBuffer)+((((0+RLDMLEVELROW)*32)+RLDMLEVELCOL)*2)
+	ldx.w #lo16(MenuDeCompBuffer)+((((RLMenuRow+RLDMLEVELROW)*32)+RLDMLEVELCOL)*2)
 	ldy.w #0
 ._c:
 	lda.b Temp+4
@@ -1203,7 +1403,7 @@ _RLLMCInit:
 	sta.w DMA0INC
 	lda.b #lo16(VMDATAL)
 	sta.w DMA0DEST
-	ldx.w #lo16(MenuDeCompBuffer)+((0+RLDMLEVELROW)*32*2)
+	ldx.w #lo16(MenuDeCompBuffer)+((RLMenuRow+RLDMLEVELROW)*32*2)
 	stx.w DMA0A1L
 	lda.b #bank(MenuDeCompBuffer)
 	sta.w DMA0A1B
@@ -1232,12 +1432,12 @@ _RLEMCInit:
 	endif
 	if !__epgate != 0
 	lda.b #1	; Episode1 Only
-	ldy.w #(((RLViewCharY-(5+4))*8)<<8)|(RLVIntTop+((5+4)*8))
+	ldy.w #(((RLViewsCharY-(5+4))*8)<<8)|(RLVIntTop+((5+4)*8))
 	ldx.w MenuSkillLevel	; Skill Level
 	cpx.w #2
 	bcc _RLEMCInit2
 	inc a	; Episode1/2
-	ldy.w #(((RLViewCharY-(7+4))*8)<<8)|(RLVIntTop+((7+4)*8))
+	ldy.w #(((RLViewsCharY-(7+4))*8)<<8)|(RLVIntTop+((7+4)*8))
 	cpx.w #3
 	bcc _RLEMCInit2
 	inc a	; Episode1/2/3
@@ -1253,12 +1453,12 @@ _RLEMCInit:
 	if !__epmenu != 0
 	assert !RLEPISODES >= 1 && !RLEPISODES <= 3, "RLEPISODES: 1-3"
 	lda.b #!RLEPISODES
-	ldy.w #(((RLViewCharY-((3+2*!RLEPISODES)+4))*8)<<8)|(RLVIntTop+(((3+2*!RLEPISODES)+4)*8))
+	ldy.w #(((RLViewsCharY-((3+2*!RLEPISODES)+4))*8)<<8)|(RLVIntTop+(((3+2*!RLEPISODES)+4)*8))
 	bra _RLEMCInit2
 	endif
 	lda.b #(!NUMLEVELS/9)	; Every Episode (Ultimate DOOM: every skill)
 	endif
-	ldy.w #(((RLViewCharY-(9+4))*8)<<8)|(RLVIntTop+((9+4)*8))
+	ldy.w #(((RLViewsCharY-(9+4))*8)<<8)|(RLVIntTop+((9+4)*8))
 	if !__epgate == 0
 	if !NUMLEVELS > 27	; 4 episodes: the menu is 2 rows taller; an HDMA line
 	sta.b MenuMaxItem	; count is 7 bits, so the top part takes two entries
@@ -1267,7 +1467,7 @@ _RLEMCInit:
 	sta.l MenuHDMATM+0
 	lda.w #$1300|(RLVIntTop+((12+4)*8)-$7F)	; and the rest of the menu
 	sta.l MenuHDMATM+2
-	lda.w #$1100|((RLViewCharY-(12+4))*8)	; BG1+OBJ below the menu
+	lda.w #$1100|((RLViewsCharY-(12+4))*8)	; BG1+OBJ below the menu
 	sta.l MenuHDMATM+4
 	lda.w #$1301	; BG1+BG2+OBJ at StatusBar
 	sta.l MenuHDMATM+6
@@ -1292,6 +1492,15 @@ _RLEMCInit2:
 ;
 	; mode 'AX'
 _RLEMCEpisode:
+	if !MERGED	; (both engines in one ROM)
+	lda.b MenuItem	; Episode*9
+	asl a
+	asl a
+	asl a
+	clc
+	adc.b MenuItem
+	jmp.w _RLMenuNewGame
+	endif
 	lda.w MenuSkillLevel	; Skill Level
 	sta.w _SkillLevel
 	lda.b MenuItem	; Episode*9
@@ -1317,31 +1526,47 @@ RLMenuSkullsDef:
 ;
 ;	* * * * * * *       MENU HDMA TABLES       * * * * * * *
 ;
-_RLMenuHDMATM:
-	db 127	; BG1+OBJ at Top
+_RLMenuHDMATM:	; (while a menu is changed)
+	if !HUDBARS	; (split screen)
+	db RLVIntTop+1+(RLHudCharY*8)	; BG1+BG2+OBJ at player 1's status bar
+	db $13
+	endif
+	db 127	; BG1+OBJ on the views
 	db $11
-	db (RLVIntBottom-RLStatPixY-127)
+	db RLMenuHDMAViews-127
 	db $11
-	db $01	; BG1+BG2+OBJ at StatusBar
+	db $01	; BG1+BG2+OBJ at the status bar (split screen: player 2's)
 	db $13
 	db $00	; END
 
 _RLMenuHDMABG12NBAAB:
-	db 127	; Overwrite CHRA/CHRB
+	if !HUDBARS	; (split screen)
+	db RLVIntTop+1+(RLHudCharY*8)	; Player 1's status bar: its characters
+	db (((vmCHR2>>12)<<4)|(vmCHR1>>12))
+	endif
+	db 127	; Overwrite CHRA/CHRB: the views
 	db (((vmCHRA>>12)<<4)|(vmCHR1>>12))
-	db (RLVIntBottom-RLStatPixY-127)
+	db RLMenuHDMAViews-127
 	db (((vmCHRA>>12)<<4)|(vmCHR1>>12))
-	db $01
+	db $01	; (split screen: player 2's status bar)
 	db (((vmCHR2>>12)<<4)|(vmCHR1>>12))
 	db $00	; END
 _RLMenuHDMABG12NBADE:
-	db 127	; Overwrite CHRD/CHRE
+	if !HUDBARS	; (split screen)
+	db RLVIntTop+1+(RLHudCharY*8)	; Player 1's status bar: its characters
+	db (((vmCHR2>>12)<<4)|(vmCHR1>>12))
+	endif
+	db 127	; Overwrite CHRD/CHRE: the views
 	db (((vmCHRD>>12)<<4)|(vmCHR1>>12))
-	db (RLVIntBottom-RLStatPixY-127)
+	db RLMenuHDMAViews-127
 	db (((vmCHRD>>12)<<4)|(vmCHR1>>12))
-	db $01
+	db $01	; (split screen: player 2's status bar)
 	db (((vmCHR2>>12)<<4)|(vmCHR1>>12))
 	db $00	; END
+	assert RLMenuHDMAViews-127 < 128, "the menu HDMA: the views' lines"
+	if !HUDBARS	; (split screen)
+	assert RLVIntTop+1+(RLHudCharY*8)+RLViewsPixY == RLHud2PixY+1, "the menu HDMA: the split screen's lines"
+	endif
 
 
 ;
@@ -1473,7 +1698,6 @@ _RLWarpMenuData:
 	dw 0	; MenuKeys Terminator
 
 
-
 ;
 ;	* * * * * * *       SKILL MENU       * * * * * * *
 ;
@@ -1482,7 +1706,11 @@ _RLSkillMenuData:
 	dl RLSkillMenuDef	; Menu VRAM Def
 	dl RLSkillMenuHDMATM	; Menu HDMATM Table
 	dw lo16(_RLSMCInit-1)	; Menu InitCode
+	if !MERGED	; (both engines in one ROM)
+	dw lo16(_RLSMCBack-1)	; Menu BackCode (the New Game or Multiplayer menu)
+	else	; (the one-player engine alone)
 	dw lo16(_RLSMCMainMenu-1)	; Menu BackCode
+	endif
 ;
 	db 5	; #Items
 	dw lo16(_RLSMCSkillLevel-1)	; I'm Too Young to Die
@@ -1497,6 +1725,70 @@ _RLSkillMenuData:
 	dw 0,0,(132<<8)+44
 ;
 	dw 0	; MenuKeys Terminator
+	if !MERGED	; (both engines in one ROM)
+
+
+;
+;	* * * * * * *       NEW GAME, MULTIPLAYER, DEATHMATCH, LEVEL SELECT MENUS       * * * * * * *
+;
+;	(tools/menus.py dm: the lines at 2, 20, 35; cursor y: line top + 54)
+;
+_RLNewGameMenuData:
+	dl RLNewGameMenuMap	; Menu VRAM Map
+	dl RLNewGameMenuDef	; Menu VRAM Def
+	dl RLSlotMenuHDMATM	; Menu HDMATM Table
+	dw lo16(_RLSMCInit-1)	; Menu InitCode
+	dw lo16(_RLNMCBack-1)	; Menu BackCode
+	db 2	; #Items
+	dw lo16(_RLNMCSingle-1)	; Single Player
+	dw 0,0,(74<<8)+64
+	dw lo16(_RLNMCMulti-1)	; Multiplayer
+	dw 0,0,(89<<8)+64
+	dw 0	; MenuKeys Terminator
+
+_RLMPMenuData:
+	dl RLMPMenuMap	; Menu VRAM Map
+	dl RLNewGameMenuDef	; Menu VRAM Def
+	dl RLSlotMenuHDMATM	; Menu HDMATM Table
+	dw lo16(_RLSMCInit-1)	; Menu InitCode
+	dw lo16(_RLPMCBack-1)	; Menu BackCode
+	db 2	; #Items
+	dw lo16(_RLPMCCoop-1)	; Cooperative
+	dw 0,0,(74<<8)+64
+	dw lo16(_RLPMCDeathmatch-1)	; Deathmatch
+	dw 0,0,(89<<8)+64
+	dw 0	; MenuKeys Terminator
+
+_RLDMMenuData:
+	dl RLDMMenuMap	; Menu VRAM Map
+	dl RLNewGameMenuDef	; Menu VRAM Def
+	dl RLSlotMenuHDMATM	; Menu HDMATM Table
+	dw lo16(_RLSMCInit-1)	; Menu InitCode
+	dw lo16(_RLDMCBack-1)	; Menu BackCode
+	db 2	; #Items
+	dw lo16(_RLDMCMonsters-1)	; No monsters
+	dw 0,0,(74<<8)+64
+	dw lo16(_RLDMCMonsters-1)	; With monsters
+	dw 0,0,(89<<8)+64
+	dw 0	; MenuKeys Terminator
+
+_RLLevelMenuData:
+	dl RLLevelMenuMap	; Menu VRAM Map
+	dl RLLevelMenuDef	; Menu VRAM Def
+	dl RLSlotMenuHDMATM	; Menu HDMATM Table
+	dw lo16(_RLLMCInit-1)	; Menu InitCode
+	dw lo16(_RLLMCBack-1)	; Menu BackCode
+	db RLDMLEVELS	; #Items: the levels (the skull stays at the level line)
+	!__i #= 0
+	while !__i < RLDMLEVELS
+	dw lo16(_RLLMCLevel-1)
+	dw 0,0,(((RLDMLEVELROW*8)+52)<<8)+((RLDMLEVELCOL*8)+3)
+	!__i #= !__i+1
+	endwhile
+	dw joyLEFT,lo16(_RLLMCLeft-1)	; LEFT: nine levels back
+	dw joyRIGHT,lo16(_RLLMCRight-1)	; RIGHT: nine levels on
+	dw 0	; MenuKeys Terminator
+	endif
 
 
 ;
@@ -1539,7 +1831,7 @@ RLMainMenuLSDef:
 RLMainMenuHDMATM:
 	db 127	; BG1+BG2+OBJ at Top
 	db $13
-	db (RLVIntTop+(RLViewCharY*8))-127	; (this port: the 7 lines use every row, as the slot menu)
+	db (RLVIntTop+(RLViewsCharY*8))-127	; (this port: the 7 lines use every row, as the slot menu)
 	db $13
 	db $01	; BG1+BG2+OBJ at StatusBar
 	db $13
@@ -1556,19 +1848,32 @@ RLSlotMenuDef:
 RLSlotMenuHDMATM:
 	db 127	; BG1+BG2+OBJ at Top
 	db $13
-	db (RLVIntTop+(RLViewCharY*8))-127	; (the slot menu uses every row)
+	db (RLVIntTop+(RLViewsCharY*8))-127	; (the slot menu uses every row)
 	db $13
 	db $01	; BG1+BG2+OBJ at StatusBar
 	db $13
 	db $00	; END
 _RLSlotFontTable:	; ASCII 32-90 -> tile# (tools/menus.py)
 	%slotfont_table()
-RLDMLevelTable:	; (this port) the level select: its levels (dmlevels.inc)
+RLDMLevelTable:	; the level selects: their levels (dmlevels.inc)
 	%dmlevel_table()
-RLLevelMenuMap:	; Which Level? (the level line: _RLLMCInit; tools/menus.py ls)
+RLLevelMenuMap:	; Which Level? (the level line: _RLLMCInit; tools/menus.py dm/ls)
 	incbin "data/RLDATA/COMP/LevelMenu.map0"
 RLLevelMenuDef:	; (SlotMenu.def0's tiles first: the slot font)
 	incbin "data/RLDATA/COMP/LevelMenu.def0"
+	if !MERGED	; (both engines in one ROM)
+;
+;	* * * * * * *       NEW GAME / MULTIPLAYER / DEATHMATCH / LEVEL SELECT MENU DATA       * * * * * * *
+;
+RLNewGameMenuMap:	; New Game: Single Player / Multiplayer (tools/menus.py dm)
+	incbin "data/RLDATA/COMP/NewGameMenu.map0"
+RLMPMenuMap:	; Multiplayer: Cooperative / Deathmatch
+	incbin "data/RLDATA/COMP/MPMenu.map0"
+RLDMMenuMap:	; Deathmatch: No monsters / With monsters
+	incbin "data/RLDATA/COMP/DMMenu.map0"
+RLNewGameMenuDef:
+	incbin "data/RLDATA/COMP/NewGameMenu.def0"
+	endif
 
 ;
 ;	* * * * * * *       SKILL MENU DATA       * * * * * * *
@@ -1583,7 +1888,7 @@ RLSkillMenuHDMATM:
 	db $13
 	db (RLVIntTop+((12+4)*8))-127
 	db $13
-	db ((RLViewCharY-(12+4))*8)	; BG1+OBJ below Bottom of Menu
+	db ((RLViewsCharY-(12+4))*8)	; BG1+OBJ below Bottom of Menu
 	db $11
 	db $01	; BG1+BG2+OBJ at StatusBar
 	db $13
@@ -1600,7 +1905,7 @@ RLEpisodeMenuDef:
 RLEpisodeMenuHDMATM:
 	db (RLVIntTop+((10+4)*8))	; BG1+BG2+OBJ at Top
 	db $13
-	db ((RLViewCharY-(10+4))*8)	; BG1+OBJ below Bottom of Menu
+	db ((RLViewsCharY-(10+4))*8)	; BG1+OBJ below Bottom of Menu
 	db $11
 	db $01	; BG1+BG2+OBJ at StatusBar
 	db $13

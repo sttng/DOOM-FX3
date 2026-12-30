@@ -123,13 +123,15 @@ _RLDrawA:
 _RLDraw:
 	ibt r0,#%00000001	; Transp.Off,NoDither,8-BitColour,NoSpr.
 	cmode
-	lms r0,(AutoMapMode&$FFFF)	; AUTOMAP Active?
+	lm r0,(ViewAutoMap&$FFFF)	; AUTOMAP Active? (the view's player's)
 	dec r0
+	ibt r8,#bank(_RLDrawWallsA)	; Begin Execution of Next Code (the automap is in its own bank)
 	move r0,r1	; No!
 	bmi _RLDraw200
+	nop
 	move r0,r2	; Yes!
+	ibt r8,#bank(_RLDrawAutoMapA)
 _RLDraw200:
-	ibt r8,#bank(_RLDrawWallsA)	; Begin Execution of Next Code
 	if !PROFILE == 0
 ;	from	r0
 	ljmp r8

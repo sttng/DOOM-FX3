@@ -115,6 +115,39 @@ _InitMusicDriver:
 _IMD900:
 	rtl
 
+	if !MERGED	; (both engines in one ROM)
+;
+;	* * * * * * *       THE DRIVER RUNNING ALREADY (BOTH ENGINES IN ONE ROM)       * * * * * * *
+;
+;	handover.asm HandoverIn: the other engine's driver (the same) keeps running;
+;	its command serial number comes along (HO_SERIAL), the turbo sound table is
+;	set up as above, and the next module is loaded whatever is resident.
+;
+	; dbr 0
+	; dpr 0
+_InitMusicDriverWarm:
+	rep #$30		; mode 'AX!'
+	phb
+	ldx.w #lo16(__MusicTurboTable)	; DeCompress TURBOTABLE
+	lda.w #(bank(_MusicTurboTable)<<8)|bank(__MusicTurboTable)
+	ldy.w #lo16(_MusicTurboTable)
+	jsl.l _DeCompressTurbo	; DeCompress + relocate (musicdat.asm)
+	plb
+	rep #$30		; mode 'AX!'
+	lda.l HOBASE+18	; (handover.asm HO_SERIAL)
+	sep #$20		; mode 'a!'
+	sta.l _MDSerialNum
+	rep #$20		; mode 'A!'
+	lda.w #$FFFF	; No module known to be resident
+	sta.l _MDModule
+	lda.w #0
+	sta.l _MDLocks
+	sep #$20		; mode 'a!'
+	sta.l _MDStall
+	rep #$20		; mode 'A!'
+	rtl
+	endif
+
 
 ;
 ;	* * * * * * *       LOAD A SOUND MODULE       * * * * * * *
@@ -419,8 +452,7 @@ _SDCL600:
 ;
 _SendDriverCommand:
 ;__SendDriverCommand	equ	((**&$00ff8000)<<1)+(**&$7fff)+$8000
-	__SendDriverCommand = $5C37D9
-	assert (__SendDriverCommand&$FFFFFF) == ((((snestopc(realbase())&$00FFFFFF)+$400000))&$FFFFFF), "cached constant __SendDriverCommand is stale (tools/fixup.py)"
+	%cached(__SendDriverCommand, ((snestopc(realbase())&$00FFFFFF)+$400000))
 	ldx.w #$2800	; .X = TimeOut Counter
 ;
 ;	>>>   DCOM_RELOAD / DCOM_RUN?   <<<
@@ -445,8 +477,7 @@ _SDC220:
 	; dpr 0
 _SendDriverCommandQuick:
 ;__SendDriverCommandQuick	equ	((**&$00ff8000)<<1)+(**&$7fff)+$8000
-	__SendDriverCommandQuick = $5C37F1
-	assert (__SendDriverCommandQuick&$FFFFFF) == ((((snestopc(realbase())&$00FFFFFF)+$400000))&$FFFFFF), "cached constant __SendDriverCommandQuick is stale (tools/fixup.py)"
+	%cached(__SendDriverCommandQuick, ((snestopc(realbase())&$00FFFFFF)+$400000))
 	if usePAL == 0
 	ldx.w #40	; .X = TimeOut Counter
 	endif

@@ -167,7 +167,7 @@ _RLSectorTaskCode:
 ;	* * * * * * *       REALITY_ENGINE HANDLE SECTORS       * * * * * * *
 ;
 _RLDoSectors:
-	lms !rFPSCount,(FPSCount+RLGSUSNESXVarsO&$FFFF)	; Get FPSCount
+	lms !rFPSCount,(FPSCount+!RLGSUSNESXVarsO&$FFFF)	; Get FPSCount
 	lms !rFPSRatio,(FPSRatio&$FFFF)	; Get FPSRatio
 ;
 	iwt r0,#lo16(EMSECTORS+2)	; Bank of EM Data

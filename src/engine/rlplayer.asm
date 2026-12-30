@@ -41,6 +41,13 @@ _RLInitPlayer:
 	sta.w PlayerJoy
 	sta.l PlayerJoyOld
 	sta.w PlayerJoy0
+	if !TWOPLAYERS	; (split screen)
+	sta.w JOYP2	; player 2's controller
+	sta.w P2Joy
+	sta.w P2MouseX
+	sta.w P2MouseY
+	sta.w P2Joy0
+	endif
 	sta.w PlayerMouseX
 	sta.w PlayerMouseY
 ;
@@ -48,6 +55,11 @@ _RLInitPlayer:
 ;
 	lda.w #-1	; Force ReBuild of PlayerFace
 	sta.w PlayerFaceOld
+	if !TWOPLAYERS	; (split screen)
+	stz.w P2KeysOld	; player 2's keys: none shown
+	lda.w #-1	; player 2's weapon: send it
+	sta.w P2WeaponOld
+	endif
 	lda.w #(18*2)	; NORMAL Face
 	sta.l PlayerFace
 	lda.w #1	; CountDown to next FaceAnim
@@ -117,16 +129,26 @@ _RLInitPlayer:
 ;
 ;	__ReadJOY: ReadJOY, then ConvertJOY, then RTL (at _ReadJOY)
 ;
-	_ReadJOY = $5C0B00
-	assert (_ReadJOY&$FFFFFF) == ((((snestopc(realbase())&$00FFFFFF)+$400000))&$FFFFFF), "cached constant _ReadJOY is stale (tools/fixup.py)"
+	%cached(_ReadJOY, ((snestopc(realbase())&$00FFFFFF)+$400000))
 	rtl
-	__ReadJOY = $5C0B01
-	assert (__ReadJOY&$FFFFFF) == ((((snestopc(realbase())&$00FFFFFF)+$400000))&$FFFFFF), "cached constant __ReadJOY is stale (tools/fixup.py)"
+	%cached(__ReadJOY, ((snestopc(realbase())&$00FFFFFF)+$400000))
 	pea.w lo16(_ReadJOY-1)
 	pea.w lo16(_ConvertJOY-1)
 ReadJOY:
 	sep #$20		; mode 'a!'
+	if !TWOPLAYERS	; (split screen)
+	ldx.w JOY2L	; Port 2: player 2's controller
+	txa
+	and.b #%00001111	; A joypad?
+	beq ._p2
+	ldx.w #0	; No: no input
+._p2:
+	stx.w JOYP2
+	lda.b #$FF	; (no mouse in port 2)
+	sta.w JOY2Stat
+	else	; (one player)
 	%rcall(ReadMouse2)	; Mouse in port 2 (with a joypad in port 1)
+	endif
 ;	lda	JOY2L				; Read Joystick Controller II
 ;	tax
 ;	and	#%00001111
@@ -414,8 +436,7 @@ CJY8000:
 	; dbr 0
 	; dpr 0
 	; mode 'AX'
-	_ConvertJOY = $5C0CB1
-	assert (_ConvertJOY&$FFFFFF) == ((((snestopc(realbase())&$00FFFFFF)+$400000))&$FFFFFF), "cached constant _ConvertJOY is stale (tools/fixup.py)"
+	%cached(_ConvertJOY, ((snestopc(realbase())&$00FFFFFF)+$400000))
 ConvertJOY:
 	lda.w JOY1Stat	; JOY1Status
 	and.w #$00FF
@@ -696,3 +717,63 @@ CJY3800:
 	lda.w PlayerJoy	; Save Old GSU JoyStick Bits
 	sta.w PlayerJoy0
 	rts
+
+	if !TWOPLAYERS	; (split screen)
+;
+;	* * * * * * *       CONVERT PLAYER 2'S CONTROLLER (SPLIT SCREEN)       * * * * * * *
+;
+;	ConvertJOY with player 2's controller and variables in place of
+;	player 1's (P2Joy, P2MouseX/Y, P2Joy0).
+;
+	; dbr 0
+	; dpr 0
+	; mode 'AX'
+ConvertJOY2:
+	lda.w JOY1
+	pha
+	lda.w JOY1Stat
+	pha
+	lda.w PlayerJoy
+	pha
+	lda.w PlayerMouseX
+	pha
+	lda.w PlayerMouseY
+	pha
+	lda.w PlayerJoy0
+	pha
+	lda.w JOYP2
+	sta.w JOY1
+	sep #$20		; mode 'a!'
+	stz.w JOY1Stat	; (a joypad)
+	rep #$20		; mode 'A!'
+	lda.w P2MouseX
+	sta.w PlayerMouseX
+	lda.w P2MouseY
+	sta.w PlayerMouseY
+	lda.w P2Joy0
+	sta.w PlayerJoy0
+	jsr.w ConvertJOY
+	lda.w PlayerJoy
+	sta.w P2Joy
+	lda.w PlayerMouseX
+	sta.w P2MouseX
+	lda.w PlayerMouseY
+	sta.w P2MouseY
+	lda.w PlayerJoy0
+	sta.w P2Joy0
+	pla
+	sta.w PlayerJoy0
+	pla
+	sta.w PlayerMouseY
+	pla
+	sta.w PlayerMouseX
+	pla
+	sta.w PlayerJoy
+	pla
+	sta.w JOY1Stat
+	pla
+	sta.w JOY1
+	rts
+
+
+	endif

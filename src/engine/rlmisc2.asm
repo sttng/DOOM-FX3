@@ -23,39 +23,41 @@ _RLMisc2:
 ;
 ;	>>>   SET VIEW TO PLAYER   <<<
 ;
+;	(this port) The frame's first view, the one player's only one: the
+;	view's variables from the player's (view 2: rlsplit.asm _RLView2).
+;
+	if !TWOVIEWS	; (split screen)
+	sub r0	; View 1
+	sm (ViewNo&$FFFF),r0
+	iwt r0,#lo16(_RLVObjList1)	; its visible objects' pool
+	else	; (one player)
+	iwt r0,#lo16(_RLVObjList)	; The visible objects' pool
+	endif
+	sm (VObjPool&$FFFF),r0
+	lms r0,(AutoMapMode&$FFFF)	; player 1's automap
+	sm (ViewAutoMap&$FFFF),r0
+	lms r0,(InvulnerableCount&$FFFF)	;  and invulnerability
+	sm (ViewInvul&$FFFF),r0
 	if useMULTIPLAYER == 0
 	iwt r2,#lo16(PlayerObject)
 	endif
 	if useMULTIPLAYER != 0
 	lms r2,(MPPlayerObject&$FFFF)
 	endif
-	with r2	; Get Player X
-	%add_i((rloX+2))
-;	to	r0
-	ldw (r2)
-	sms (ViewX&$FFFF),r0
-	with r2	; Get Player Y
-	%add_i(((rloY+2)-(rloX+2)))
-;	to	r0
-	ldw (r2)
-	sms (ViewY&$FFFF),r0
-	inc r2	; Get Player Z
-	inc r2
-;	to	r0
-	ldw (r2)
-	lms r1,(PlayerHeight&$FFFF)	; Height of Eye above Feet
-;	with	r0
-	add r1
-	sms (ViewZ&$FFFF),r0
-	with r2	; Get Player Angle
-	%add_i((rloAngle-rloZ))
-;	to	r0
-	ldw (r2)
-	sms (ViewAngle&$FFFF),r0
-	with r2	; Get Player Health
-	%add_i((rloHealth-rloAngle))
-;	to	r0
-	ldw (r2)
+	ibt r3,#0	; (no turn)
+	lms r4,(PlayerHeight&$FFFF)	; Height of Eye above Feet
+	link #4
+	iwt r15,#lo16(_RLSetView)
+	nop
+	if useMULTIPLAYER == 0
+	iwt r2,#lo16(PlayerObject)
+	endif
+	if useMULTIPLAYER != 0
+	lms r2,(MPPlayerObject&$FFFF)	; Get Player Health
+	endif
+	ibt r0,#rloHealth
+	add r2
+	ldw (r0)
 	sms (PlayerHealth&$FFFF),r0
 ;
 ;	>>>   LIGHTING ADJUSTMENTS   <<<
@@ -90,4 +92,42 @@ _RLMisc2E:
 	if !PROFILE != 0
 	stop
 	endif
+	nop
+
+
+;
+;	* * * * * * *       SET THE VIEW TO AN OBJECT       * * * * * * *
+;
+;	(this port) r2 = RLObject (a player), r3 = added to its angle, r4 = its
+;	eye height above the feet; r11 = return.
+;	Sets ViewX/Y/Z/Angle and ViewObject (the BSP's visibility row).
+;	Uses r0, r1, r2.
+;
+_RLSetView:
+	sm (ViewObject&$FFFF),r2
+	with r2	; Get Player X
+	%add_i((rloX+2))
+;	to	r0
+	ldw (r2)
+	sms (ViewX&$FFFF),r0
+	with r2	; Get Player Y
+	%add_i(((rloY+2)-(rloX+2)))
+;	to	r0
+	ldw (r2)
+	sms (ViewY&$FFFF),r0
+	inc r2	; Get Player Z
+	inc r2
+;	to	r0
+	ldw (r2)
+;	with	r0
+	add r4	; Height of Eye above Feet
+	sms (ViewZ&$FFFF),r0
+	with r2	; Get Player Angle
+	%add_i((rloAngle-rloZ))
+;	to	r0
+	ldw (r2)
+;	with	r0
+	add r3
+	sms (ViewAngle&$FFFF),r0	; (not in the delay slot: SMS has an ALT prefix)
+	jmp r11
 	nop

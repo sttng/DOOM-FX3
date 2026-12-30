@@ -129,57 +129,8 @@ _RLMain9800:
 	lda.b #$0F	; Yes!  Enable Display!
 	sta.w INIDISP_S
 
-;
-;	* * * * * * *       HANDLE RGB PALETTE ANIMATION       * * * * * * *
-;
 _RLMain12000:
 	rep #$30		; mode 'AX!'
-	lda.w RLRGB+!RLSNESGSUXVarsO	; Any Palette Animation Request?
-	bmi _RLMain15000	; No
-	dec.w RLRGBLock	; Lock RGB Palettes
-	cmp.w #rgbPick	; Change Base?
-	bcs _RLMain12200
-	tax	; Get New Base Animation
-	lda.l RLRGBBaseAnimTable,x
-	sta.w RLRGBAnim0
-	stz.w RLRGBPickCount	; ReStart Pick Counter
-	stz.w RLRGBHitCount	; ReStart Hit Counter
-	jmp.w _RLMain12900
-;
-;	>>>   HANDLE PICK RGB ANIMATION   <<<
-;
-_RLMain12200:
-	bne _RLMain12400
-	lda.w RLRGBPickCount	; Already Picked Up 4 Items?
-	cmp.w #4
-	beq _RLMain12300	; Yes
-	inc a
-	sta.w RLRGBPickCount
-_RLMain12300:
-	asl a	; Add Base Pick Up Animation
-	clc
-	adc.w #(RLRGBPickAnimTable-RLRGBAnimTable-2)
-	jmp.w _RLMain12800
-;
-;	>>>   HANDLE HIT RGB ANIMATION   <<<
-;
-_RLMain12400:
-	lda.w RLRGBHitCount	; Already Hit 8 Times?
-	cmp.w #8
-	beq _RLMain12500	; Yes
-	inc a
-	sta.w RLRGBHitCount
-_RLMain12500:
-	asl a	; Add Base Hit Animation
-	clc
-	adc.w #(RLRGBHitAnimTable-RLRGBAnimTable-2)
-_RLMain12800:
-	tax	; Get New Animation Table
-_RLMain12900:
-	lda.l RLRGBAnimTable,x
-	sta.w RLRGBAnim
-	stz.w RLRGBCount	; Change Animation Immediately
-	inc.w RLRGBLock	; UnLock RGB Palettes
 
 ;
 ;	* * * * * * *       HANDLE WEAPON       * * * * * * *
@@ -212,7 +163,6 @@ _RLMain20000:
 ;
 ;	>>>   WAIT FOR RLENGINE HALTED   <<<
 ;
-	dec.w RLRGBLock	; Lock RGB Palettes
 _RLMain20200:
 	lda.b IRQBPhase	; RLEngine Cycle Completed?
 	ora.b IRQTPhase
@@ -231,6 +181,9 @@ _RLMain20200:
 	inx
 	stx.w VBlankCount	; ReStart FPSCount
 	stz.w PlayerJoy	; Clear Player Joystick/Mouse Variables
+	if !TWOPLAYERS	; (split screen)
+	stz.w P2Joy	; and player 2's
+	endif
 	stz.w PlayerMouseTurn
 	stz.w PlayerMouseX
 	stz.w PlayerMouseY
@@ -248,7 +201,6 @@ _RLMain20200:
 	tsb.b RLFlags
 	lda.w #rlfHalt	; RLEngine Running! (UNPAUSED)
 	tsb.b RLFlags
-	inc.w RLRGBLock	; UnLock RGB Palettes
 
 ;
 ;	* * * * * * *       LEVEL COMPLETED?       * * * * * * *
@@ -365,10 +317,10 @@ _RLMain80400:
 ;	the stop as R15 = 0.  The main loop calls this while it waits for a
 ;	frame: when the FX has stopped, the work of the old FX IRQ is done here
 ;	(_RLIRQGSU: the drawn third to WRAM, the next phase started), with
-;	IRQs off.  The top and bottom IRQs still start a halted FX too.  Not
-;	in the last lines before the top or bottom IRQ: the phase's end code
-;	takes ~2 lines, and a top IRQ held up leaves the view's top lines
-;	black (the IRQ starts the FX then).
+;	IRQs off.  The IRQs still start a halted FX too.  Not in the last
+;	lines before an IRQ (top, middle, bottom):
+;	the phase's end code takes ~2 lines, and a top IRQ held up leaves the
+;	screen's top lines black (the IRQ starts the FX then).
 ;	dbr ?, dpr 0; keeps A/X/Y and the mode.
 ;
 _RLPollGSU:
@@ -380,7 +332,7 @@ _RLPollGSU:
 	sep #$20		; mode 'a!'
 	php	; (this port) No IRQ between the latch and the reads
 	sei	;  (its handler latches too: an old line read here, the
-		;  FX started into the top IRQ's line)
+		;  GSU started into the top IRQ's line)
 	lda.l _SLHV	; Latch Raster Position
 	lda.l _STAT78	; (reset the OPVCT flip-flop)
 	lda.l _OPVCT
@@ -394,7 +346,10 @@ _RLPollGSU:
 	sbc.w #(RLVIntTopQ-PollIRQLines)
 	cmp.w #(PollIRQLines+1)
 	bcc .run	; Yes: leave it to the IRQ
-	sbc.w #(RLVIntBottomQ-RLVIntTopQ)	; the bottom IRQ
+	sbc.w #(RLVIntMidQ-RLVIntTopQ)	; the middle IRQ
+	cmp.w #(PollIRQLines+1)
+	bcc .run
+	sbc.w #(RLVIntBottomQ-RLVIntMidQ)	; the bottom IRQ
 	cmp.w #(PollIRQLines+1)
 	bcc .run
 	sei

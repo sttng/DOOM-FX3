@@ -27,7 +27,7 @@
 ;
 ;	* * * * * * *       PROJECTILES MOVEMENT       * * * * * * *
 ;
-	%align_pad(7, 16, (_RLPM10000-_RLProjectilesMoveAlign)&$0F)	; align 16,(_RLPM10000-_RLProjectilesMoveAlign)&$0f
+	%align_pad(16, (_RLPM10000-_RLProjectilesMoveAlign)&$0F)	; align 16,(_RLPM10000-_RLProjectilesMoveAlign)&$0f
 ;
 ;	>>>   FINISHED PROJECTILES MOVEMENT   <<<
 ;
@@ -190,10 +190,26 @@ _RLPM5000:
 ;	>>>   DAMAGE THE BLOCKING TARGET OBJECT!   <<<
 ;
 _RLPM6000:
+	if !TWOPLAYERS	; (split screen)
+	move r4,r1	; the projectile's owner: the damage's (DmgSrc)
+	from !rObj
+	%add_i(rloFlags)
+	to r1
+	ldb (r0)
+	link #4
+	iwt r15,#lo16(_RLProjOwner)
+	nop
+	sm (DmgSrc&$FFFF),r0
+	move r1,r4
+	endif
 	ibt r4,#rlmodAttackFarDamage	; Damage Multiplier/Range
 	link #4
 	iwt r15,#lo16(_RLDamageObjectM)
 	nop
+	if !TWOPLAYERS	; (split screen)
+	sub r0
+	sm (DmgSrc&$FFFF),r0
+	endif
 	lms !rObj,(MVRObj&$FFFF)	; Get RLObject Pointer
 
 ;

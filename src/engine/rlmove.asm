@@ -43,7 +43,7 @@
 	!rLineRLCountsP = !rX1	; Base of LineRLCounts Table
 
 
-	%align_pad(1, 16, (_RLMoveXYP-_RMXY5000)&$0F)	; align 16,(_RLMoveXYP-_RMXY5000)&$0f
+	%align_pad(16, (_RLMoveXYP-_RMXY5000)&$0F)	; align 16,(_RLMoveXYP-_RMXY5000)&$0f
 ;
 ;	* * * * * * *       REALITY_ENGINE MOVE RLOBJECT XY       * * * * * * *
 ;

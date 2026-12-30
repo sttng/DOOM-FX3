@@ -46,7 +46,7 @@
 
 
 
-	%align_pad(8, 16, (_RLBuildBSP-_RLBSPNode)&$0F)	; align 16,(_RLBuildBSP-_RLBSPNode)&$0f
+	%align_pad(16, (_RLBuildBSP-_RLBSPNode)&$0F)	; align 16,(_RLBuildBSP-_RLBSPNode)&$0f
 ;
 ;	* * * * * * *       BUILD AREA/SEGMENT LIST FROM BSP NODES       * * * * * * *
 ;
@@ -64,11 +64,7 @@ _RLBuildBSP:
 ;
 ;	>>>   VISIBILITY ROW OF THE PLAYER'S SECTOR (this port: FX3-style REJECT = PVS)   <<<
 ;
-	if useMULTIPLAYER == 0
-	iwt r2,#lo16(PlayerObject)
-	else
-	lms r2,(MPPlayerObject&$FFFF)
-	endif
+	lm r2,(ViewObject&$FFFF)	; the object whose view is drawn
 	ibt r0,#rloSector
 	add r2
 	ldb (r0)
@@ -954,7 +950,7 @@ macro VISCHILD()
 ?done:
 endmacro
 
-	%align_pad(11, 16, (_RLBuildVisBits-_RLBVB1000)&$0F)
+	%align_pad(16, (_RLBuildVisBits-_RLBVB1000)&$0F)
 _RLBuildVisBits:
 ;	>>>   COPY THE PLAYER'S VISIBILITY ROW TO PVSRowBuf   <<<
 ;	(from the level RAM image, or from the GamePak ROM: bank in EMBSP+3)

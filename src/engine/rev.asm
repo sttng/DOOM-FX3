@@ -12,12 +12,10 @@
 
 	%section(REV)
 
-	VerTxt = $4AFFB1
-	assert (VerTxt&$FFFFFF) == ((pc()+1)&$FFFFFF), "cached constant VerTxt is stale (tools/fixup.py)"
+	%cached(VerTxt, pc()+1)
 	%VERSTAG()	; Insert Version Tag Text
 VerTxtE:
-	VerTxtL = $19
-	assert (VerTxtL&$FFFFFF) == ((VerTxtE-VerTxt-1)&$FFFFFF), "cached constant VerTxtL is stale (tools/fixup.py)"
+	%cached(VerTxtL, VerTxtE-VerTxt-1)
 
 	if useSYSINFO != 0
 

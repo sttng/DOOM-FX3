@@ -35,7 +35,7 @@ _RLInitAutoMap:
 
 
 
-	%section(ENGINE_GSUCODE)
+	%section(ENGINE_GSUCODE2)	; (this port) the automap's FX code: out of bank 0
 	arch superfx
 
 ;
@@ -88,7 +88,7 @@ _RLInitAutoMap:
 	!rMObjY = !rLineFlagsPtr
 
 
-	%align_pad(3, 16, (_RLDrawAutoMapC-_DAM1000)&$0F)	; align 16,(_RLDrawAutoMapC-_DAM1000)&$0f
+	%align_pad(16, (_RLDrawAutoMapC-_DAM1000)&$0F)	; align 16,(_RLDrawAutoMapC-_DAM1000)&$0f
 ;
 ;	* * * * * * *       REALITY_ENGINE DRAW AUTOMAP       * * * * * * *
 ;
@@ -313,7 +313,7 @@ _DAM1200:
 	%CACHEE(_RLDrawAutoMap)
 
 
-	%align_pad(12, 16, (_DAM1900-_DAM2000)&$0F)	; align 16,(_DAM1900-_DAM2000)&$0f
+	%align_pad(16, (_DAM1900-_DAM2000)&$0F)	; align 16,(_DAM1900-_DAM2000)&$0f
 
 ;
 ;	* * * * * * *       DRAW AUTOMAP LINES       * * * * * * *
@@ -1072,9 +1072,11 @@ _DAM9000:
 	ibt r1,#0	; Draw Overlay Text
 	iwt r2,#(RLViewCharY-1)*8
 	lms r12,(AMLevelTextPtr&$FFFF)
-	link #4
-	iwt r15,#lo16(_RLText)
+	iwt r0,#lo16(_RLTextFar)	; (this port: _RLText is in bank 0)
+	ibt r8,#bank(_RLTextFar)
+	ljmp r8
 	nop
+_DAMTextRet:
 	lms r0,(RLNextCode&$FFFF)	; Begin Execution of Next Code
 	ibt r8,#bank(_RLDrawMiscA)	; _RLDrawSpritesA
 	ljmp r8

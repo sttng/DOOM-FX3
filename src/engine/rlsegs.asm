@@ -29,7 +29,7 @@
 ;
 ;	* * * * * * *       INITIALIZE ROTATED VERTEXES ARRAY       * * * * * * *
 ;
-	%align_pad(13, 16, (_RLBuildSegList1-_BS1L2000)&$0F)	; align 16,(_RLBuildSegList1-_BS1L2000)&$0f
+	%align_pad(16, (_RLBuildSegList1-_BS1L2000)&$0F)	; align 16,(_RLBuildSegList1-_BS1L2000)&$0f
 _RLBuildSegList1:
 	iwt r1,#lo16(_RLVertexes-4+1)	; Point to Start of Vertexes
 	ibt r2,#4	; #Bytes between Rotated Vertexes

@@ -49,6 +49,107 @@ _RLInitIRQ:
 
 	%section(ENGINE_RAMCODE)
 ;
+;	* * * * * * *       MIDDLE IRQ (THIS PORT)       * * * * * * *
+;
+;	In the horizontal blank after RLVIntMid's line: split screen, between
+;	the views, the tint of player 2's half (COLDATA, red/green/blue, added
+;	to BG1/BG2; player 1's: the bottom IRQ); one player, above the status
+;	bar, no OBJ on the sub screen (the weapon's lower sprites, behind the
+;	status bar's BG2, would blend into its tint; the top IRQ puts it back
+;	for the translucent weapon).  The IRQ comes a line ahead (RLVIntMidQ: a
+;	late IRQ still makes it) and WAIs for that line's end; then the bottom
+;	IRQ.  An IRQ from a line above RLVIntMidQ to 2 lines above the
+;	bottom IRQ's is this one (maybe late: an IRQ handler or a third's copy
+;	ran into its line; else the top IRQ would never come), any other a GSU
+;	IRQ.  Either way the GSU's IRQ code runs after it.
+;
+	; dbr ?
+	; dpr 0
+_RLIRQMid:
+	sep #$20		; mode 'a!'
+	pha
+	lda.l _SLHV	; Latch Raster Position
+	lda.l _STAT78	; Update H/V Counters
+	lda.l _OPVCT	; Get Low 8Bits VPos
+	cmp.b #(RLVIntMidQ-1)
+	bcc ._g
+	cmp.b #(RLVIntBottomQ-1)
+	bcc ._m
+._g:
+	xba	; (GSU)
+	pha
+	phb
+	lda.b #$00
+	pha
+	plb
+	; dbr $00
+	rep #$30		; mode 'AX!'
+	phx
+	phy
+	jmp.w _RLIRQGSU
+._m:
+	xba
+	pha
+	phb
+	lda.b #$00
+	pha
+	plb
+	; dbr $00
+	rep #$10		; mode 'X!'
+	phx
+	phy
+	sep #$10		; mode 'x!'
+	lda.b #RLVIntMid	; WAI for the end of the next line (the IRQ comes a line
+	sta.w VTIMEL	;  ahead; X/Y hold the green/blue: the 3 writes land in
+	lda.b #RLHIntM	;  its horizontal blank)
+	sta.w HTIMEL
+	lda.w sfxSFR+1	; Clear GSU Flag (its IRQ code runs below anyway)
+	lda.w _TIMEUP	; Clear IRQ Flag
+	ldx.w TintsX+select(!TWOPLAYERS,4,1)	; Player 2's (red, green, blue; one
+	ldy.w TintsX+select(!TWOPLAYERS,5,2)	;  player: the same)
+	lda.w _SLHV	; Latch Raster Position
+	lda.w _STAT78	; (reset the OPHCT/OPVCT flip-flops)
+	lda.w _OPVCT
+	cmp.b #RLVIntMid
+	bcc ._w	; (a line early)
+	bne ._l	; Past the line: no WAI
+	lda.w _OPHCT	; H (9 bits)
+	pha
+	lda.w _OPHCT
+	lsr a
+	pla
+	bcs ._l
+	cmp.b #(RLHIntM-16)
+	bcs ._l
+._w:
+	lda.w TintsX+select(!TWOPLAYERS,3,0)
+	wai
+	nop	; (the blank starts at H 278; the writes then at H 289-304, MesenCE)
+	nop
+	nop
+	nop
+	bra ._s
+._l:
+	lda.w TintsX+select(!TWOPLAYERS,3,0)
+._s:
+	sta.w COLDATA
+	stx.w COLDATA
+	sty.w COLDATA
+	stz.w TS
+	rep #$30		; mode 'AX!'
+	lda.w #RLVIntBottomQ	; The bottom IRQ next
+	sta.w VTIMEL
+	lda.w #RLHIntL
+	sta.w HTIMEL
+	lda.w #lo16(_RLIRQBottom)
+	sta.w GSUIRQRAM+1
+	bit.w _TIMEUP	; Clear IRQ Flag
+	jsr.w _RLIRQUpdateTSounds	; Turbo sound effects (the blocks that end before
+				;  the bottom IRQ; the top IRQ sends too)
+	jmp.w _RLIRQGSU
+	assert RLVIntTop+9 < RLVIntMidQ-1 && RLVIntTopQ > 1 && RLVIntMidQ+9 < RLVIntBottomQ-1, "_RLIRQMid: the IRQ lines' windows overlap"
+
+;
 ;	* * * * * * *       REALITY_ENGINE IRQ AT BOTTOM OF SCREEN       * * * * * * *
 ;
 	; dbr ?
@@ -113,6 +214,16 @@ _RIB1000L:
 	lda.b #$80	; Disable Display
 _RIB1000S:
 	sta.l INIDISP
+	lda.b IRQTPhase	; (this port) The tint (split screen: player 1's half), set
+	cmp.b #(4*2)	;  here in the blank, before the status bar (split
+	beq ._bm	;  screen: player 1's) however late the top IRQ
+	lda.l TintsX	;  (not in the menus); red, green, blue
+	sta.l COLDATA
+	lda.l TintsX+1
+	sta.l COLDATA
+	lda.l TintsX+2
+	sta.l COLDATA
+._bm:
 ;
 	xba
 	pha
@@ -467,8 +578,6 @@ _RIBWeaponTry:
 ;
 	; mode 'AX'
 _RIBRGB:
-	bit.w RLRGBLock	; RGB Palettes Locked?
-	bmi ._0	; Yes!
 	lda.w RLRGBPtr	; Any RGB to XFer?
 	bmi ._0	; No
 	sta.w DMA5A1L
@@ -511,6 +620,18 @@ RLStatArmsDefAddr:
 ;
 	; mode 'AX'
 _RIBExtrasA:
+	if !HUDBARS	; (split screen)
+;
+;	>>>   PLAYER 2'S KEYS: THE FACE'S CHARACTERS   <<<
+;
+	lda.w P2XKeys
+	and.w #$00FF
+	cmp.w P2KeysOld
+	beq _RIBDrawA200
+	sta.w P2KeysOld
+	ldy.w #vmFACEDEF
+	jsr.w _RIBKeys
+	else	; (one player)
 ;
 ;	>>>   TRANSFER STATUS BAR PLAYER FACE   <<<
 ;
@@ -543,87 +664,49 @@ _RIBExtrasA:
 	sta.w DMA7A1L
 	sty.w DMA7NUML
 	stx.w MDMAEN
+	endif
 ;
 ;	>>>   TRANSFER STATUS BAR PLAYER KEYS   <<<
 ;
 _RIBDrawA200:
 	ldx.w PlayerKeys+!RLSNESGSUXVarsO	; Same Keys as Last?
 	cpx.w PlayerKeysOld
-	beq _RIBDrawA400	; Yes
+	beq _RIBDrawA600	; Yes
 	stx.w PlayerKeysOld	; No!  Different!
+	txa
+	ldy.w #vmKEYSDEF
+	jsr.w _RIBKeys
 ;
-	txa	; BLUE KEY?
-	and.w #%00000011
-	beq _RIBDrawA240	; No
-	dec a
-	beq _RIBDrawA220
-	lda.w #32
-_RIBDrawA220:
-	clc
-	adc.w #lo16(RLStatKeysDefRAM+(0*32))
-	sta.w DMA7A1L
-	lda.w #(1*32)	; 1 Character Wide
-	sta.w DMA7NUML
-	lda.w #(vmKEYSDEF+((32*0)/2))	; VRAM Destination
-	sta.w VMADDL
-	lda.w #(1<<7)	; MDMAEN / HDMAEN
-	sta.w MDMAEN
+;	>>>   THE WEAPONS (SPLIT SCREEN: PLAYER 2'S IN THE FACE'S BOX)   <<<
 ;
-_RIBDrawA240:
-	txa	; YELLOW KEY?
-	lsr a
-	lsr a
-	tax
-	and.w #%00000011
-	beq _RIBDrawA280	; No
-	dec a
-	beq _RIBDrawA260
-	lda.w #32
-_RIBDrawA260:
-	clc
-	adc.w #lo16(RLStatKeysDefRAM+(2*32))
-	sta.w DMA7A1L
-	lda.w #(1*32)	; 1 Character Wide
-	sta.w DMA7NUML
-	lda.w #(vmKEYSDEF+((32*1)/2))	; VRAM Destination
-	sta.w VMADDL
-	lda.w #(1<<7)	; MDMAEN / HDMAEN
-	sta.w MDMAEN
-;
-_RIBDrawA280:
-	txa	; RED KEY?
-	lsr a
-	lsr a
-	and.w #%00000011
-	beq _RIBDrawA400	; No
-	dec a
-	beq _RIBDrawA300
-	lda.w #32
-_RIBDrawA300:
-	clc
-	adc.w #lo16(RLStatKeysDefRAM+(4*32))
-	sta.w DMA7A1L
-	lda.w #(1*32)	; 1 Character Wide
-	sta.w DMA7NUML
-	lda.w #(vmKEYSDEF+((32*2)/2))	; VRAM Destination
-	sta.w VMADDL
-	lda.w #(1<<7)	; MDMAEN / HDMAEN
-	sta.w MDMAEN
-;
-;	>>>   TRANSFER STATUS BAR PLAYER WEAPON   <<<
-;
-_RIBDrawA400:
+_RIBDrawA600:
 	ldx.w WeaponNext+!RLSNESGSUXVarsO	; Same Next Weapon as Last?
 	cpx.b WeaponNextOld
-	beq _RIBDrawA600	; Yes
+	beq _RIBDrawA700	; Yes
 	stx.b WeaponNextOld	; No!  Different!
+	ldy.w #vmARMSDEF
+	jsr.w _RIBArms
+_RIBDrawA700:
+	if !HUDBARS	; (split screen)
+	ldx.w P2XWeapon	; Player 2's (the face's characters 4-11)
+	cpx.w P2WeaponOld
+	beq _RIBDrawA800
+	stx.w P2WeaponOld
+	ldy.w #vmFACEDEF+(4*32/2)
+	jsr.w _RIBArms
+	endif
+_RIBDrawA800:
+	rts
+
 ;
-	lda.w #vmARMSDEF	; VRAM Destination
-	sta.w VMADDL
+;	Weapon .X's 32x16 picture into the 8 characters at VRAM .Y
+;	(4 top, 4 bottom).  mode 'AX'.
+;
+_RIBArms:
+	sty.w VMADDL	; VRAM Destination
 	lda.l RLStatArmsDefAddr,x	; Transfer FIRST Strip
 	ldx.w #(1<<7)	; MDMAEN / HDMAEN
 	ldy.w #(4*32)	; 4 Characters Wide
-;
 	sta.w DMA7A1L
 	sty.w DMA7NUML
 	stx.w MDMAEN
@@ -632,9 +715,44 @@ _RIBDrawA400:
 	sta.w DMA7A1L
 	sty.w DMA7NUML
 	stx.w MDMAEN
-_RIBDrawA600:
 	rts
 
+;
+;	A player's keys .A (bits: blue 0-1, yellow 2-3, red 4-5)
+;	into its 3 key characters at VRAM .Y.  mode 'AX'.
+;
+_RIBKeys:
+	sty.b ITemp+2
+	tax
+	!k #= 0
+	while !k < 3
+	txa
+	!sh #= 0
+	while !sh < 2*!k
+	lsr a
+	!sh #= !sh+1
+	endwhile
+	and.w #%00000011
+	beq ._nk!k
+	dec a
+	beq ._k1!k
+	lda.w #32
+._k1!k:
+	clc
+	adc.w #lo16(RLStatKeysDefRAM+(2*!k*32))
+	sta.w DMA7A1L
+	lda.w #(1*32)	; 1 Character Wide
+	sta.w DMA7NUML
+	lda.b ITemp+2	; VRAM Destination
+	clc
+	adc.w #((32*!k)/2)
+	sta.w VMADDL
+	lda.w #(1<<7)	; MDMAEN / HDMAEN
+	sta.w MDMAEN
+._nk!k:
+	!k #= !k+1
+	endwhile
+	rts
 
 ;
 ;	* * * * * * *       BEFORE THIRD B: STATUS BAR OAMS       * * * * * * *
@@ -648,11 +766,28 @@ _RIBDrawB200:
 	lda.w #rlfStatus	; STATUS Ready?
 	tsb.b RLFlags
 	bne _RIBDrawB400	; No
+	if !TWOPLAYERS	; (split screen)
+	lda.w _GameMode	; Deathmatch: the frags' too (0-1, 11-12)
+	bne _RIBDrawB300
+	endif
 	lda.w #(23*2)	; Transfer OAM structure
 	sta.w OAMADDL
 	lda.w #lo16(OAMA+(23*4))
 	sta.w DMA6A1L
+	if !HUDBARS	; (split screen)
+	lda.w #(18*4)	; #Bytes to transfer (both players' digits)
+	sta.w DMA6NUML
+	lda.w #(1<<6)
+	sta.w MDMAEN
+	rts
+_RIBDrawB300:
+	stz.w OAMADDL
+	lda.w #lo16(OAMA)
+	sta.w DMA6A1L
+	lda.w #(41*4)
+	else	; (one player)
 	lda.w #(9*4)	; #Bytes to transfer
+	endif
 	sta.w DMA6NUML
 	lda.w #(1<<6)
 	sta.w MDMAEN
@@ -665,6 +800,9 @@ _RIBDrawB400:
 ;
 	; mode 'AX'
 _RIBExtrasC:
+	if !FXWEAPON	; (split screen)
+	rts	; no weapon sprites
+	endif
 ;
 ;	>>>   TURN OFF WEAPON SPRITES WHEN IN AUTOMAP MODE!   <<<
 ;
@@ -890,8 +1028,8 @@ _RIT0900:
 ;
 	; mode 'a'
 _RIT1000:
-	lda.b #RLVIntTop	; (this port) The IRQ comes a line ahead (RLVIntTopQ):
-	sta.l VTIMEL	;  WAI for RLVIntTop's end
+	lda.b #RLVIntOn	; (this port) The IRQ comes a line ahead (RLVIntTopQ):
+	sta.l VTIMEL	;  WAI for RLVIntOn's end
 	lda.b #(RLHIntR+0)	; Right Horizontal Interrupt
 	sta.l HTIMEL
 	lda.l sfxSFR+1	; Clear GSU Flag
@@ -903,7 +1041,7 @@ _RIT1000:
 	lda.l _SLHV	; Latch Raster Position
 	lda.l _STAT78	; (reset the OPHCT/OPVCT flip-flops)
 	lda.l _OPVCT
-	cmp.b #RLVIntTop
+	cmp.b #RLVIntOn
 	bcc _RIT1000W	; (a line early: the IRQ is still to come)
 	bne _RIT1000L	; Past the line
 	lda.l _OPHCT	; H (9 bits)
@@ -935,6 +1073,17 @@ _RIT1000S:
 	sta.w WH1
 	lda.b #lo16(((256-1-((256-RLPixX)/2))<<8)+((256-RLPixX)/2))	; Set Window Masks
 	sta.w WH0
+	lda.b #$10	; (this port) OBJ on the sub screen again (the
+	sta.w TS	;  translucent weapon; the middle IRQ: none)
+	lda.b IRQTPhase	; The tint: added to the view and the status bar
+	cmp.b #(4*2)	;  (BG2) (not in the menus: their COLDATA,
+	beq ._tm	;  CGADSUB); COLDATA: the bottom IRQ.  Here, after
+	lda.b #%01000011	;  the display is on: the value only changes
+	bra ._tt	;  when a menu opens or closes
+._tm:
+	lda.b #%01000001	; (BG1, as rlinit.asm)
+._tt:
+	sta.w CGADSUB
 ;
 ;	>>>   TIMERS/COUNTERS   <<<
 ;
@@ -976,12 +1125,24 @@ _RIT2000:
 	rep #$30		; mode 'AX!'
 	phx
 	phy
+	lda.b IRQTPhase	; In the game: the middle IRQ next
+	cmp.w #(4*2)
+	beq ._b
+	lda.w #RLVIntMidQ
+	sta.w VTIMEL
+	lda.w #RLHIntL	; (then WAI for RLHIntM on RLVIntMid: its writes in the blank)
+	sta.w HTIMEL
+	lda.w #lo16(_RLIRQMid)
+	sta.w GSUIRQRAM+1
+	bra ._c
+._b:
 	lda.w #RLVIntBottomQ	; Initialize Interrupt Timer
 	sta.w VTIMEL
 	lda.w #RLHIntL	; Left Horizontal Interrupt
 	sta.w HTIMEL
 	lda.w #lo16(_RLIRQBottom)	; Set up Bottom IRQ
 	sta.w GSUIRQRAM+1
+._c:
 	bit.w _TIMEUP	; Clear IRQ Flag
 ;	cli					; Release Interrupts for GSU
 ;
@@ -1006,6 +1167,10 @@ _RIT3200:
 	bit.w #TPB	; B sent?
 	beq _RIT3300
 	jsr.w ConvertJOY	; Convert JOYSTICK->MOUSE
+	if !TWOPLAYERS	; (split screen)
+	rep #$30		; mode 'AX!'
+	jsr.w ConvertJOY2	; and player 2's controller
+	endif
 	rep #$30		; mode 'AX!'
 	lda.b IRQTPhase
 _RIT3300:
@@ -1013,7 +1178,7 @@ _RIT3300:
 	beq _RIT3400
 	jsr.w _RITDrawC
 _RIT3400:
-	jmp.w _RIT5000
+	jmp.w _RIT6000
 
 
 ;
@@ -1063,35 +1228,6 @@ _RITDrawC:
 	rts
 
 ;
-;	* * * * * * *       HANDLE PALETTE ANIMATION       * * * * * * *
-;
-;	(every top IRQ outside the menus)
-;
-	; mode 'AX'
-_RIT5000:
-	bit.w RLRGBLock	; RGB Palettes Locked?
-	bmi _RIT6000	; Yes!
-	dec.w RLRGBCount	; Time for next RGB Cycle?
-	bpl _RIT6000	; No!
-	lda.w RLRGBPtr	; RGB XFer Ready?
-	bpl _RIT6000	; No
-	ldx.w RLRGBAnim	; Get Current RGB Anim Index
-	lda.l RLRGBAnims,x	; Get Next Animation Palette
-	bne _RIT5500	; Normal Animation Entry
-	stz.w RLRGBPickCount	; ReStart Pick Counter
-	stz.w RLRGBHitCount	; ReStart Hit Counter
-	ldx.w RLRGBAnim0	; Get Base Animation Table
-	lda.l RLRGBAnims,x	; Get Next Animation Palette
-_RIT5500:
-	sta.w RLRGBPtr	; Transfer this Palette
-	lda.l RLRGBAnims+2,x	; Get Count
-	sta.w RLRGBCount
-	inx
-	inx
-	inx
-	inx
-	stx.w RLRGBAnim	; Save New AnimPointer
-;
 ;	* * * * * * *       HANDLE WEAPON BUILDS       * * * * * * *
 ;
 _RIT6000:
@@ -1112,7 +1248,8 @@ _RIT9000:
 ;
 _RIT10000:
 	jsr.w RumbleFrame	; (this port) Rumble: mix and send (every frame)
-	jsr.w _RLIRQUpdateTSounds	; Update Turbo Sound Effects
+	jsr.w _RLIRQUpdateTSounds	; Update Turbo Sound Effects (this port: as
+				;  many blocks as end before the middle IRQ)
 
 ;
 ;	* * * * * * *       REALITY_ENGINE IRQ GSU START CODE       * * * * * * *
@@ -1145,6 +1282,10 @@ _RIG100:
 	rts
 	; mode 'AX'
 _RIG200:
+	lda.w TSStageWant	; (this port) a turbo sound block to copy while the FX is stopped?
+	beq ._ts
+	jsr.w _RLStageTSounds
+._ts:
 ;_RLIRQGSU2
 	ldx.b GSUPhase	; Get Current GSU Phase
 	lda.w #rlfPhasePending	; Phase Pending
@@ -1260,11 +1401,11 @@ _RLCopyThird:
 	cmp.w #(RLVIntTopQ-TQStripLines-TQCopyMargin)	; In the blank, ending before the top IRQ?
 	bcc .blank
 	cmp.w #RLVIntTopQ
-	bcc .no
+	bcc .no0
 	cmp.w #(RLVIntBottomQ-TQStripLines-TQCopyMargin)	; In the display, ending before the bottom IRQ?
 	bcc .display
 	cmp.w #(RLVIntBottom+1)
-	bcc .no	; (after the bottom IRQ: the blank)
+	bcc .no0	; (after the bottom IRQ: the blank)
 ;
 ;	(this port) ... and only when that IRQ has come: an IRQ still waiting
 ;	(this IRQ came just before its line) would wait for the whole copy, and a
@@ -1276,9 +1417,22 @@ _RLCopyThird:
 	beq .copy
 	bra .no
 .display:
+	pha
 	lda.w GSUIRQRAM+1	; The top IRQ done (the bottom one next)?
 	cmp.w #lo16(_RLIRQTop)
-	beq .no
+	beq .dno
+	cmp.w #lo16(_RLIRQMid)	; The middle one next: the strip
+	bne .dcopy	;  ending before its line
+	pla
+	cmp.w #(RLVIntMidQ-TQStripLines-TQCopyMargin)
+	bcc .dcopy2
+	rts
+.dno:
+	pla
+	rts
+.dcopy:
+	pla
+.dcopy2:
 .copy:
 	lda.w RQHead	; The tail of the ring
 	clc
@@ -1300,7 +1454,7 @@ _RLCopyThird:
 	clc
 	adc.w #lo16(_RLGSUChrDef)
 	sta.w DMA4A1L	; (channel 4: GSU RAM -> WMDATA, _RLReInitDMA)
-	lda.w #TQStripBytes	; (the 18 rows shown; rows 19-20 hold other data)
+	lda.w #TQStripBytes	; (the RLViewCharY rows shown; the rest of the 20 hold other data)
 	sta.w DMA4NUML
 	sep #$20		; mode 'a!'
 	lda.b #%00010111	; 160 Pixels, GSU has ROM, SNES has RAM, 256 Colour
@@ -1329,9 +1483,15 @@ _RLCopyThird:
 	TQStripLines = 9	; (1152 bytes x 8 master clocks / 1364 per line, + margin)
 	TQCopyMargin = 3	; (FX3 line) and the GSU start after it: the main loop copies with
 				; IRQs off (_RLPollGSU), a top IRQ held up leaves the view's top lines black
-	TQStripBytes = RLViewCharY*64	; A strip: one column of the third, 18 characters
+	TQStripBytes = RLViewCharY*64	; A strip: one column of a third, RLViewCharY characters (split screen: a view's, 9)
+	if !TWOVIEWS	; (split screen)
+	TQPartBytes = (RLCharX/3)*TQStripBytes	; What the GSU draws at a time: a half-third
+	TQThirdBytes = 2*TQPartBytes	; An upload third: two half-thirds, one character set (10368 bytes)
+	TQRingStrips = 48
+	else	; (one player)
 	TQThirdBytes = (RLCharX/3)*TQStripBytes	; A third: 9 strips (10368 bytes)
 	TQRingStrips = 24
+	endif
 	TQRingBytes = TQRingStrips*TQStripBytes
 	TQRing = $7E8000
 	assert (_RLGSUChrDefEnd-_RLGSUChrDef) == (((RLCharX/3)-1)*20*64)+TQStripBytes, "the screen third buffer changed size"
@@ -1342,7 +1502,7 @@ _RLCopyThird:
 ;	least worth a DMA, the most per DMA (then the GSU start check).
 ;
 	TUBytesLine = 160
-	GSUStartLines = 5	; _RLGSUStart: lines needed before the top IRQ (a phase's PostCode and start: up to ~2.5)
+	GSUStartLines = 5	; _RLGSUStart: lines needed before the top IRQ (its turbo sound copies, PostCode: up to ~2.5)
 	TUMargin = 5	; (the CPU after the last DMA: ~2 lines; the top IRQ at RLHIntL)
 	TUChunkMin = 256
 	TUChunkMax = TQThirdBytes	; (one DMA: the CPU between DMAs costs ~1.5 lines)
@@ -1386,6 +1546,38 @@ _RLSwapRLXVars:
 	lda.w #(RLGSUXVarsE-RLGSUXVars)	; #Bytes
 	sta.w DMA4NUML
 	ldx.b #(1<<4)
+	stx.w MDMAEN
+	if !TWOPLAYERS	; (split screen)
+	lda.w #lo16(P2SaveC)	; and player 2's (P2SaveC)
+	sta.w DMA4A1L
+	lda.w #lo16(P2XVars)
+	sta.w WMADDL
+	lda.w #(P2XVarsE-P2XVars)
+	sta.w DMA4NUML
+	stx.w MDMAEN
+	assert P2XVarsE-P2XVars == 10, "P2XVars: P2SaveC's 10 bytes"
+	lda.w #lo16(P2SaveD+(WeaponNext-WeaponType))	; and player 2's WeaponNext
+	sta.w DMA4A1L
+	lda.w #lo16(P2XWeapon)
+	sta.w WMADDL
+	lda.w #2
+	sta.w DMA4NUML
+	stx.w MDMAEN
+	lda.w #lo16(Frags1)	; and the frags
+	sta.w DMA4A1L
+	lda.w #lo16(FragsX)
+	sta.w WMADDL
+	lda.w #2*2
+	sta.w DMA4NUML
+	stx.w MDMAEN
+	assert Frags2 == Frags1+2, "FragsX: Frags1, Frags2 in a row"
+	endif
+	lda.w #lo16(Tints)	; (this port) the tints (rlmisc.asm %halftint)
+	sta.w DMA4A1L
+	lda.w #lo16(TintsX)
+	sta.w WMADDL
+	lda.w #select(!TWOPLAYERS,2*3,3)
+	sta.w DMA4NUML
 	stx.w MDMAEN
 ;
 ;	>>>   TRANSFER SOUND COMMAND BUFFER FROM GSU TO WRAM   <<<
@@ -1464,20 +1656,28 @@ _RLSwapRLXVars2:
 ;	>>>   SEND SNES VARIABLES TO GSU   <<<
 ;
 	lda.w FPSCount
-	sta.l FPSCount+RLGSUSNESXVarsO
+	sta.l FPSCount+!RLGSUSNESXVarsO
 	lda.w WeaponTypeBuilt
-	sta.l WeaponTypeBuilt+RLGSUSNESXVarsO
+	sta.l WeaponTypeBuilt+!RLGSUSNESXVarsO
 	lda.w PlayerJoy
-	sta.l PlayerJoy+RLGSUSNESXVarsO
+	sta.l PlayerJoy+!RLGSUSNESXVarsO
 	lda.w PlayerMouseX
-	sta.l PlayerMouseX+RLGSUSNESXVarsO
+	sta.l PlayerMouseX+!RLGSUSNESXVarsO
 	lda.w PlayerMouseY
-	sta.l PlayerMouseY+RLGSUSNESXVarsO
+	sta.l PlayerMouseY+!RLGSUSNESXVarsO
 	lda.w PlayerMouseTurn	; Mouse turn since the last frame
 	sta.l MouseTurn
 	stz.w PlayerMouseTurn
+	if !TWOPLAYERS	; (split screen)
+	lda.w P2Joy	; Player 2's controller
+	sta.l P2Input+0
+	lda.w P2MouseX
+	sta.l P2Input+2
+	lda.w P2MouseY
+	sta.l P2Input+4
+	endif
 	lda.w VBlankTotal
-	sta.l VBlankTotal+RLGSUSNESXVarsO
+	sta.l VBlankTotal+!RLGSUSNESXVarsO
 ;
 ;	>>>   DEBUGGING FPS COUNTER   <<<
 ;

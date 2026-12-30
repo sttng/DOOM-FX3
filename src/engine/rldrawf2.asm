@@ -41,7 +41,7 @@
 	!rColourMap = r11	; Base Address of ColourMap
 
 
-	%align_pad(0, 16, (_RLDrawFloorsC-_RLDrawFloorsLowAlign)&$0F)	; align 16,(_RLDrawFloorsC-_RLDrawFloorsLowAlign)&$0f  (inactive: pad unknown)
+	%align_pad(16, (_RLDrawFloorsC-_RLDrawFloorsLowAlign)&$0F)	; align 16,(_RLDrawFloorsC-_RLDrawFloorsLowAlign)&$0f  (inactive: pad unknown)
 
 _RLDrawFloorsC:
 	iwt r2,#lo16(_RLDrawObjsC)

@@ -43,7 +43,7 @@
 	!rSectorData = r9	; Pointer to Object's SectorData
 
 
-	%align_pad(5, 16, (_RM7XY10000-_RM7XY2000)&$0F)
+	%align_pad(16, (_RM7XY10000-_RM7XY2000)&$0F)
 
 ;
 ;	* * * * * * *       FINISHED MOVEMENT!       * * * * * * *
@@ -353,6 +353,59 @@ _RM7XY7100:
 ;	to	r0
 	ldb (r0)
 	sms (MVType&$FFFF),r0	; Save Item Type
+	if !TWOPLAYERS	; (split screen)
+	lm r1,(GameMode&$FFFF)	; Deathmatch: the level's weapons stay,
+	moves r1,r1	;  and a player who has the weapon cannot take it
+	beq ._k0
+	nop
+	iwt r1,#otIObj	; A weapon (the first item types)?
+	sub r1
+	ibt r1,#DMWeapN
+	cmp r1
+	bcs ._k0
+	nop
+	move r1,r0
+	from r2	; Placed in the level (not one a monster dropped)?
+	%add_i(rloFlags)
+	ldb (r0)
+	add r0
+	lob
+	bmi ._k0
+	nop
+	iwt r14,#lo16(DMWeapBits)	; Its bit (0: the Super Shotgun's, PlayerKeys)
+	with r14
+	add r1
+	getb
+	moves r1,r0
+	beq ._ssg
+	nop
+	iwt r3,#lo16(PlayerArms)
+	ldb (r3)
+	and r1
+	bne ._have
+	nop
+	bra ._keep
+	nop
+._ssg:
+	iwt r3,#lo16(PlayerKeys)
+	ldb (r3)
+	sex
+	bmi ._have
+	nop
+._keep:
+	ibt r0,#1
+	sm (DMKeep&$FFFF),r0
+	bra ._k1
+	nop
+._have:
+	iwt r15,#lo16(_RM7XY1000)	; Has it: as a solid item
+	nop
+._k0:
+	sub r0
+	sm (DMKeep&$FFFF),r0
+._k1:
+	lms r0,(MVType&$FFFF)
+	endif
 	iwt r1,#lo16(_RLItemCode)
 ;	with	r0
 	add r0
@@ -370,18 +423,25 @@ _RM7XY7100:
 ;	>>>   COMPLETED GETTING ITEM   <<<
 ;
 _RM7XY8000:
-	lms r0,(RLRGB&$FFFF)	; rgbNone?
-	inc r0
-	bne _RM7XY8300+1	; No!  Can't Change RGB!
-	ibt r0,#rgbPick	; Use PickUp RGBAnim
-_RM7XY8200:
-	sms (RLRGB&$FFFF),r0
 ;
 ;	>>>   DISPLAY MESSAGE   <<<
 ;
 _RM7XY8300:
 	ibt r0,#bank(_RLItemCode)	; Bank of Item Code
 	romb
+	if useMULTIPLAYER != 0
+	lms r0,(MPPlayerObject&$FFFF)	; (this port) When this player picked it
+	iwt r1,#lo16(PlayerObject)	;  up: its gold flash (rlmisc.asm %halftint)
+	sub r1
+	iwt r1,#lo16(PickStart1)
+	beq ._pk
+	nop
+	iwt r1,#lo16(PickStart2)
+._pk:
+	lms r0,(RLFrame&$FFFF)
+	%or_i(1)
+	stw (r1)
+	endif
 	lms r0,(MVType&$FFFF)	; Get Item Type
 	iwt r1,#lo16(_RLItemMsgA)
 ;	with	r0
@@ -449,6 +509,15 @@ _RM7XY8500:
 ;	>>>   ONE MORE PICKED UP ITEM   <<<
 ;
 _RM7XY8600:
+	if !TWOPLAYERS	; (split screen)
+	lm r0,(DMKeep&$FFFF)	; A deathmatch weapon: it stays
+	moves r0,r0
+	beq ._rm
+	nop
+	iwt r15,#lo16(_RM7XY1000)
+	nop
+._rm:
+	endif
 	ibt r0,#bank(_ObjData)	; Move to _ObjData Bank
 	romb
 	lms r0,(MVType&$FFFF)	; Get Item Type
@@ -485,9 +554,22 @@ _RM7XY8800:
 	%CACHEE(_RLMoveXY7)
 
 
+	%section(ENGINE_GSUDATA)	; (this port) the item and trigger tables out of FX code bank 0
+				;  (read with ROMB = bank(_RLItemCode) / bank(_RLTriggerCode))
 ;
 ;	* * * * * * *       ITEM CODE JUMPTABLE       * * * * * * *
+	if !TWOPLAYERS	; (split screen)
 ;
+DMWeapBits:	; deathmatch: the weapons' PlayerArms bits, from otIObj
+	db wtbShotGun,wtbChainSaw,wtbChainGun,wtbRocket,wtbPlasma,wtbBFG
+	if !RLDOOM2MONSTERS != 0
+	db 0	; (0: the Super Shotgun)
+	DMWeapN = 7
+	else
+	DMWeapN = 6
+	endif
+	assert otShotGun == otIObj && otBFG9000 == otIObj+5, "DMWeapBits: the weapon types"
+	endif
 _RLItemCode:
 	dw 0	; Player1Start
 	dw 0	; Player2Start
@@ -923,6 +1005,9 @@ _RLItemMsgC:
 	dw lo16(LIGHTGOGGLESMSGC)	; LightGoggles
 
 
+	%section(ENGINE_GSUCODE)	; (this port) back to the FX code: the trigger code below
+				;  is jumped to through _RLTriggerCode in FX code bank 0
+	assert bank(_GTeleport0) == bank(_RLMoveXY7) && bank(_GLift) == bank(_RLMoveXY7), "rlmove7.asm: the trigger code is out of the FX code bank (R15 jumps only)"
 ;
 ;	* * * * * * *       TELEPORT       * * * * * * *
 ;

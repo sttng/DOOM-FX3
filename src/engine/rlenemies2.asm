@@ -41,7 +41,7 @@
 ;
 ;	* * * * * * *       ENEMIES TARGETTING       * * * * * * *
 ;
-	%align_pad(13, 16, (_RLE2T10000-_RLEnemiesTarget2Align)&$0F)	; align 16,(_RLE2T10000-_RLEnemiesTarget2Align)&$0f
+	%align_pad(16, (_RLE2T10000-_RLEnemiesTarget2Align)&$0F)	; align 16,(_RLE2T10000-_RLEnemiesTarget2Align)&$0f
 ;
 ;	>>>   FINISHED ENEMIES TARGETTING   <<<
 ;

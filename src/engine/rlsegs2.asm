@@ -42,7 +42,7 @@
 	!rX = r13	; Vertex X
 
 
-	%align_pad(6, 16, (_RLBuildSegList2-_BS2L2200)&$0F)	; align 16,(_RLBuildSegList2-_BS2L2200)&$0f
+	%align_pad(16, (_RLBuildSegList2-_BS2L2200)&$0F)	; align 16,(_RLBuildSegList2-_BS2L2200)&$0f
 ;
 ;	* * * * * * *       START ROTATING SEGMENTS' VERTEXES       * * * * * * *
 ;

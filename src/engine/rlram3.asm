@@ -42,8 +42,8 @@ RLProfileData:	; Profile DataBlock
 ;
 DeCompBuffer:	; DeComp Buffer (MUST NOT START AT $0000!!!)
 ;
-RLVMap0:	%ds(((RLViewCharY*32))*2)	; VRAM Map for View0
-RLVMap1:	%ds(((RLViewCharY*32))*2)	; VRAM Map for View1
+RLVMap0:	%ds(((RLCharY*32))*2)	; VRAM Map for View0 (with the status bar rows)
+RLVMap1:	%ds(((RLCharY*32))*2)	; VRAM Map for View1
 RLStatFacesDefRAM:	%ds((4*8)*(3*4*32))	; Faces Sprites
 RLStatKeysDefRAM:	%ds((6*32))	; KeyCards Sprites
 RLStatArmsDefRAM:	%ds(8*(4*2*32))	; Arms Sprites
@@ -54,9 +54,9 @@ RLStatArmsDefRAM:	%ds(8*(4*2*32))	; Arms Sprites
 _WeaponOAMTable:	%ds(MaxCutImages*4)	; OAM DataIndex per Frame
 _WeaponDEFGDMATable:	%ds(MaxCutImages*4)	; CHR DataStart per Frame
 ;
-_WeaponOAMData:	%ds((MaxCutImages*RLMaxCutSprOAMs*6))	; OAM DataBlocks per Frame
+_WeaponOAMData:	%ds((MaxCutImages*RLCutSprRAM*6))	; OAM DataBlocks per Frame (RLMaxCutSprOAMs*6 bytes each)
 _WeaponDEFGDMAData:
-	%ds(MaxCutImages*((RLMaxCutSprCHRs/8)+1)*((8*2)+2))	; CHR DataBlocks per Frame
+	%ds(MaxCutImages*((RLCutSprRAM/8)+1)*((8*2)+2))	; CHR DataBlocks per Frame
 
 ;
 ;	>>>   CUTTER MEMORY BLOCKS   <<<
@@ -66,7 +66,7 @@ _CDStackEnd:
 _ImageTbl:	%ds((MaxCutImages*itsSize))	; CUTTER _ImageTbl
 _CharData:	%ds(MaxCutCharData)	; CUTTER _CharData
 _MiscData:	%ds(MaxCutMiscData)	; CUTTER _MiscData
-	%align_pad(26, 32, 0)	; align 32	; MUST BE ON 32-BYTE BOUNDARY!
+	%align_pad(32, 0)	; align 32	; MUST BE ON 32-BYTE BOUNDARY!
 _CharDef:	%ds(MaxCutCharDef)	; CUTTER _CharDef
 
 

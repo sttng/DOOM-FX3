@@ -44,7 +44,7 @@
 	!rVSegTemp = !rCZX1	; Temporary for _RLAddVSeg
 
 
-	%align_pad(4, 16, (_RLBuildSegList4-_BSL2200)&$0F)	; align 16,(_RLBuildSegList4-_BSL2200)&$0f
+	%align_pad(16, (_RLBuildSegList4-_BSL2200)&$0F)	; align 16,(_RLBuildSegList4-_BSL2200)&$0f
 
 ;
 ;	* * * * * * *       DETERMINE VISIBLE SEGMENTS       * * * * * * *

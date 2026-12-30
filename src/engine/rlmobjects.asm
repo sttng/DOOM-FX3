@@ -80,7 +80,7 @@ _RIMO400:
 ;
 ;	* * * * * * *       REALITY_ENGINE MOVABLE OBJECTS STATE MACHINE       * * * * * * *
 ;
-	%align_pad(1, 16, (_RLMS10000-_RLMSObjectsAlign)&$0F)	; align 16,(_RLMS10000-_RLMSObjectsAlign)&$0f
+	%align_pad(16, (_RLMS10000-_RLMSObjectsAlign)&$0F)	; align 16,(_RLMS10000-_RLMSObjectsAlign)&$0f
 ;
 ;	>>>   FINISHED PROCESSING MOVABLE OBJECTS   <<<
 ;
@@ -142,7 +142,7 @@ _RLMS10000:
 ;	>>>   START PROCESSING MOVABLE OBJECTS   <<<
 ;
 _RLMSObjects:
-	lms !rFPSCount,(FPSCount+RLGSUSNESXVarsO&$FFFF)	; Get FPSCount
+	lms !rFPSCount,(FPSCount+!RLGSUSNESXVarsO&$FFFF)	; Get FPSCount
 	inc !rFPSCount
 	iwt !rMObjPtr,#lo16(_RLMObjs)	; MovableObjects List
 	lms !rMObjCount,(RLNumPMObjs&$FFFF)

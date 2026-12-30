@@ -45,7 +45,7 @@
 	!rAreaListPtr = r11	; Pointer within AreaList
 
 
-	%align_pad(2, 16, (_BS3L9000-_BS3L2200)&$0F)	; align 16,(_BS3L9000-_BS3L2200)&$0f
+	%align_pad(16, (_BS3L9000-_BS3L2200)&$0F)	; align 16,(_BS3L9000-_BS3L2200)&$0f
 ;
 ;	* * * * * * *       FINISHED CLIPPING SEGMENTS' COORDINATES       * * * * * * *
 ;

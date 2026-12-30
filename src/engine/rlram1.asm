@@ -26,7 +26,7 @@ RAM1Start:
 
 OAMA:	%ds(MaxOAMs*4)	; OAM Data Block A
 OAMAA:	%ds(((MaxOAMs/16))*4)
-OAMB:	%ds(RLMaxCutSprOAMs*4)
+OAMB:	%ds(RLCutSprRAM*4)	; (RLMaxCutSprOAMs of them used)
 
 RGBData:	%ds(256*2)	; 512 bytes of RGB Data
 RGBXFer:	%ds(1)	; $FF = Transfer RGB Data
@@ -63,19 +63,13 @@ _MDSerialNum:	%ds(1)	; APU Serial Synchronization Number
 _MDModule:	%ds(1*2)	; Resident Module# Loaded
 _MDSong:	%ds(1*2)	; Song# Loaded
 _MDLocks:	%ds(1*2)	; MusicDriver Semaphores
-_MDStall:	%ds(2)	; (this port) Commands not answered in a row (musicdrv.asm _SDC520; a byte, a word keeps the next ones even)
+_MDStall:	%ds(1)	; (this port) Commands not answered in a row (musicdrv.asm _SDC520)
 
 
 ;
 ;	>>>   RGB COLOUR VARIABLES   <<<
 ;
-RLRGBLock:	%ds(1*2)	; 0=RGB Palettes UnLocked,-1=Locked
-RLRGBPtr:	%ds(1*2)	; Address of RGB Table to XFer (0=None)
-RLRGBAnim0:	%ds(1*2)	; Base RGB AnimTable Index
-RLRGBAnim:	%ds(1*2)	; Current RGB AnimTable Index
-RLRGBCount:	%ds(1*2)	; Counter for Current RGB Entry
-RLRGBPickCount:	%ds(1*2)	; #Pick Ups
-RLRGBHitCount:	%ds(1*2)	; #Hits
+RLRGBPtr:	%ds(1*2)	; Address of the palette to transfer (bit 15: none)
 
 ;
 ;	>>>   PLAYER VARIABLES   <<<
@@ -116,7 +110,11 @@ DemoCount:	%ds(1*2)	; #Cycles
 ;	>>>   MENU VARIABLES   <<<
 ;
 MenuSkillLevel:	%ds(1*2)	; 0=Easy,1=Med,2=Hrd,3=UltVio,4=Ngtmre
-MenuLevelShown:	%ds(1*2)	; the pause menu's level select: the level whose line is shown
+	if !MERGED	; (both engines in one ROM)
+MenuGameMode:	%ds(1*2)	; the New Game menus' choice (title, pause menu): 0 single player; mpMULTI
+	;  a multiplayer game: co-op, or gmDM (+ gmMonsters)
+	endif
+MenuLevelShown:	%ds(1*2)	; the pause menu's level selects: the level whose line is shown
 CheatStep:	%ds(4*2)	; (this port) cheats.asm: per cheat, the next press (offset in its sequence)
 CheatLevelSelect:	%ds(1*2)	; (this port) <>0: the level select cheat is on (the pause menu has Which Level?)
 CheatJoyOld:	%ds(1*2)	; (this port) cheats.asm: the joypad bits of the last state seen (presses: buttons newly down)
@@ -175,10 +173,8 @@ RLSNESXVarsE:
 ;	* * * * * * *       VARIABLE BLOCK TRANSFERRED FROM GSU       * * * * * * *
 ;
 RLSNESGSUXVars:
-	%ds($1E)	; ds.b (RLGSUXVarsE-RLGSUXVars)
-	assert $1E == (RLGSUXVarsE-RLGSUXVars), "cached ds size is stale (tools/fixup.py)"
-	assert (-$6FFAA4&$FFFFFF) == ((RLSNESGSUXVars-RLGSUXVars)&$FFFFFF), "cached constant RLSNESGSUXVarsO is stale (tools/fixup.py)"
-	!RLSNESGSUXVarsO = (-$6FFAA4)	; to get GSU  from SNES
+	%cachedds(RLGSUXVars, 1, RLGSUXVarsE-RLGSUXVars)
+	!RLSNESGSUXVarsO = (RLSNESGSUXVars-RLGSUXVars)	; to get GSU  from SNES
 ;
 ;	>>>   TABLE OF SOUND EFFECTS COMMANDS   <<<
 ;
@@ -232,7 +228,7 @@ WeaponPriMask:	%ds(1*2)	; PriorityMask
 _MCHRGDMASP:	%ds(1*2)	; StackPointer
 ;
 	%ds(64)	; NMIs,IRQs,ETC.
-_WeaponDEFGDMAStack:	%ds(((RLMaxCutSprCHRs/8)+1)*((8*2)+2))	; DEF GDMA Stack
+_WeaponDEFGDMAStack:	%ds(((RLCutSprRAM/8)+1)*((8*2)+2))	; DEF GDMA Stack
 
 
 ;
@@ -243,6 +239,16 @@ SoundQueueEnd:
 SoundQueueVol:	%ds(1*2)	; (this port) The queue's first effect has its volume sent (rlsound.asm)
 ;
 TSounds:	%ds((MaxRLTSounds*rlsetSize))	; Turbo SoundEffects
+;
+;	(this port) Each turbo sound's next block, copied from the ROM while
+;	the FX is stopped (rlsound.asm _RLStageTSound): the SNES reading the
+;	ROM while the FX ran garbled the samples.
+;
+TSStage:	%ds(MaxRLTSounds*112)	; the blocks
+TSStaged:	%ds(MaxRLTSounds*rlsetSize)	; word at the slot's offset: #bytes staged (0 = none)
+TSStageP:	%ds(MaxRLTSounds*rlsetSize)	; word at the slot's offset: its block's address
+TSStageN:	%ds(1*2)	; the slot staged last
+TSStageWant:	%ds(1*2)	; non-zero: a sound may have a block to stage
 ;
 _MusicTurboTable:	%ds((128*rlsettSize))	; Turbo SoundEffects TurboTable
 
@@ -256,6 +262,7 @@ MOUSE2X:	%ds(1)	; Mouse2 X Displacement
 MOUSE2Y:	%ds(1)	; Mouse2 Y Displacement
 MouseTmp:	%ds(1*2)	; Mouse turn conversion temporary
 PlayerMouseTurn:	%ds(1*2)	; Mouse turn since the last frame (angle units)
+TintsX:	%ds(2*3)	; (this port) Tints (GSU, each frame): the IRQs' COLDATA (split screen: per half)
 ;
 ;	>>>   TITLE SCREEN MELT (this port)   <<<
 ;
@@ -267,6 +274,9 @@ MeltV:	%ds(33*2)	; Column BG VOFS (MeltV+2..: the offset-per-tile table)
 ;
 TitleLevel:	%ds(1*2)	; New Game from the title menu: the first level (episode*9)
 TitleLoad:	%ds(1*2)	; <>0: Load Game from the title menu (LoadGame done)
+	if !MERGED	; (both engines in one ROM)
+DMLevel:	%ds(1*2)	; the deathmatch's level select (title, pause menu): its entry (dmlevels.inc)
+	endif
 TMenuNum:	%ds(1*2)	; Title menu shown (0-3)
 TMenuItem:	%ds(1*2)	; Its item under the skull
 TMenuMax:	%ds(1*2)	; Its #items
@@ -275,6 +285,34 @@ TMenuFrame:	%ds(1*2)	; Frame counter (skull animation)
 TMenuPtr:	%ds(1*2)	; TTLMenuData offset of the menu shown
 TMenuTmp:	%ds(1*2)	; Scratch
 TMenuTmp2:	%ds(1*2)	; Scratch
+;
+;	(this port) One RAM map: the variables both engines have come first,
+;	at the same addresses in both (tools/enginecheck.py checks it); what
+;	only the split screen has follows them.
+;
+	if !TWOPLAYERS	; (split screen)
+;
+;	>>>   PLAYER 2'S CONTROLLER   <<<
+;
+JOYP2:	%ds(1*2)	; Controller 2 (port 2), 0 = none
+P2XVars:	; Player 2's PlayerAmmo .. PlayerArms (GSU P2SaveC, each frame)
+P2XAmmo:	%ds(1*2)
+P2XHealth:	%ds(1*2)
+P2XArmor:	%ds(1*2)
+P2XFace:	%ds(1*2)
+P2XKeys:	%ds(1)
+P2XArms:	%ds(1)
+P2XVarsE:
+P2KeysOld:	%ds(1*2)	; Player 2's keys shown
+P2XWeapon:	%ds(1*2)	; Player 2's WeaponNext (GSU P2SaveD, each frame)
+P2WeaponOld:	%ds(1*2)	; Player 2's weapon shown in the status bar
+_GameMode:	%ds(1*2)	; 0 = co-op; deathmatch: gmDM (+ gmMonsters); set at a new game (rage.asm RAGEHandover, rlmenus.asm)
+FragsX:	%ds(2*2)	; Frags1, Frags2 (GSU, each frame)
+P2Joy:	%ds(1*2)	; Player 2's PlayerJoy, PlayerMouseX/Y, PlayerJoy0
+P2MouseX:	%ds(1*2)	;  (ConvertJOY2; sent to the GSU's P2Input)
+P2MouseY:	%ds(1*2)
+P2Joy0:	%ds(1*2)
+	endif
 
 ;
 ;	* * * * * * *       END OF RAM1 VARIABLES       * * * * * * *

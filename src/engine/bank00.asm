@@ -63,7 +63,11 @@ MemTestF:
 ;	stz	NMITIMEN		; Disable NMIs
 	lda.b #$80	; Disable DISPLAY (Prevent Glitch)
 	sta.w INIDISP
+	if defined("BOOT1")	; (tests: power on into the split screen engine)
+	jml.l !xsec1_INIT_cpu
+	else
 	jml.l RESET
+	endif
 	endif
 
 

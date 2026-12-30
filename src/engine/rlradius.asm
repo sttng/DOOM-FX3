@@ -44,11 +44,15 @@
 ;
 ;	* * * * * * *       RADIUS DAMAGES       * * * * * * *
 ;
-	%align_pad(0, 16, (_RLRD10000-_RLRadiusTargetAlign)&$0F)	; align 16,(_RLRD10000-_RLRadiusTargetAlign)&$0f
+	%align_pad(16, (_RLRD10000-_RLRadiusTargetAlign)&$0F)	; align 16,(_RLRD10000-_RLRadiusTargetAlign)&$0f
 ;
 ;	>>>   FINISHED RADIUS DAMAGES   <<<
 ;
 _RLRD10000:
+	if !TWOPLAYERS	; (split screen)
+	sub r0	; no owner
+	sm (DmgSrc&$FFFF),r0
+	endif
 	iwt r0,#lo16(_RLEnemiesMove)	; HANDLE ENEMY MOVEMENT
 	ibt r8,#bank(_RLEnemiesMove)
 	if !PROFILE == 0
@@ -90,6 +94,13 @@ _RLRD1000:
 	inc !rRadiusDamages
 	inc !rRadiusDamages
 	sms (ENRadiusPtr&$FFFF),!rRadiusDamages	; Save Radius Damages List Index
+	if !TWOPLAYERS	; (split screen)
+	iwt r0,#((RDOwnerOfs-6)&$FFFF)	; its owner: the damage's (DmgSrc)
+	add !rRadiusDamages
+	to r0
+	ldw (r0)
+	sm (DmgSrc&$FFFF),r0
+	endif
 	bra _RLRadiusTarget
 	nop
 

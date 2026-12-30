@@ -174,7 +174,7 @@ _TFR800:
 ;
 ;	R0 = New Floor Height
 ;
-	%align_pad(4, 16, (_RLCheckFloor0-_RLCheckFloorAlign)&$0F)	; align 16,(_RLCheckFloor0-_RLCheckFloorAlign)&$0f
+	%align_pad(16, (_RLCheckFloor0-_RLCheckFloorAlign)&$0F)	; align 16,(_RLCheckFloor0-_RLCheckFloorAlign)&$0f
 _RLCheckFloor0:
 	move r12,r11	; Save Return Address
 	from !rSectorData	; Move to Sector's RLObjects
@@ -293,7 +293,7 @@ _RLCF1400:
 ;
 ;	>>>   MOVE ALL OBJECTS TO NEW FLOOR POSITION   <<<
 ;
-	%align_pad(3, 16, (_RLCF1500-_RLCF1600)&$0F)	; align 16,(_RLCF1500-_RLCF1600)&$0f
+	%align_pad(16, (_RLCF1500-_RLCF1600)&$0F)	; align 16,(_RLCF1500-_RLCF1600)&$0f
 _RLCF1500:
 	to r6	; R6 = OLD FloorHeight
 	ldw (!rSectorData)

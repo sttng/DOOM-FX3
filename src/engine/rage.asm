@@ -26,10 +26,17 @@ RAGE:
 	rep #$20		; mode 'A!'
 	lda.w #0	; (this port) The level select cheat: off
 	sta.l CheatLevelSelect
+	if !MERGED	; (both engines in one ROM) The New Game menus' choices: none yet
+	stz.w MenuGameMode
+	stz.w DMLevel
+	endif
 ;
 ;	* * * * * * *       ATTRACT MODE       * * * * * * *
 ;
 RAGE2000:
+	if !SPLIT && not(defined("BOOT1"))	; (split screen: the title is the one-player engine's,
+	jml.l HandoverTitle	;  handover.asm; BOOT1: test ROMs that start in the split screen)
+	endif
 	jsl.l InitSNES	; Initialize SNES
 	jsl.l SaveInit	; (this port) Check/format the save game area (battery RAM)
 	jsl.l RumbleResetL	; (this port) No rumble effects (WRAM is random at power-on)
@@ -83,6 +90,9 @@ RAGE4100:
 	sta.w _PlayerWeapon
 	stz.w _PlayerBackPack	; No BackPack
 	stz.w ScoreSecret	; Player Didn't Get Episode Secret
+	if !TWOPLAYERS	; (split screen)
+	jsr.w _RLP2FromP1	; Player 2 starts the same
+	endif
 ;
 	if RECORDDEMO != 0
 	lda.w #-1	; Force Change of JOYData
@@ -111,6 +121,10 @@ RAGE5000:
 	rep #$20
 	lda.w _SkillLevel	; (this port) The chosen skill -> the engine's copy in GSU RAM
 	sta.l SkillLevel	; (every level start: SaveInit's GSU RAM clear runs after RestoreVars)
+	if !TWOPLAYERS	; (split screen)
+	lda.w _GameMode	; Co-op or deathmatch -> GSU RAM
+	sta.l GameMode
+	endif
 	stz.w PlayerMouseTurn	; No mouse turn from before (WRAM is not cleared at
 	plp	;  power-on: the first level started at a random angle)
 	jsl.l _RLInitLevel	; Initialize RLLevel
@@ -209,6 +223,13 @@ RAGE7300:
 	cmp.b #$4C	; LOAD GAME (rlmenus: Level, inventory and skill are set)
 	bne RAGE7350	;  or SAVE GAME (the level restarts, then SaveRestore saves)
 	rep #$20		; mode 'A!'
+	if !TWOPLAYERS	; (split screen)
+	lda.l SaveLoadPending	; Loading: player 2 gets player 1's
+	beq ._save	;  inventory (a save holds player 1's only)
+	jsr.w _RLP2FromP1
+	stz.w _GameMode	;  and it is a co-op game
+._save:
+	endif
 	jsl.l SavePrepare	; Saving? Inventory/skill of the saved state back
 	lda.w _SkillLevel
 	sta.l SkillLevel
@@ -241,9 +262,9 @@ RAGE7800:
 	asl a	; Level Valid?
 	tax
 	rep #$20		; mode 'A!'
-	lda.l EMNUMVERTEXESTable,x	; (this port: the whole count; its low byte
+	lda.l EMNUMVERTEXESTable,x	; (this port) the whole count: the low byte alone
 	sep #$20		; mode 'a!'
-	beq RAGE7500	; NO!  SKIP IT!  skipped DOOM-FX's E4M3, 768 vertexes)
+	beq RAGE7500	; NO!  SKIP IT!  (was 0 for DOOM-FX's E4M3, 768 vertexes)
 RAGE7850:
 	lda.w Level	; (this port) the level just finished, for the score page
 	sta.w ScoreLevelDone
@@ -293,6 +314,9 @@ RAGE7900:
 	lda.l BackPack	; Player's BackPack
 	and.w #$00FF
 	sta.w _PlayerBackPack
+	if !TWOPLAYERS	; (split screen)
+	jsr.w _RLP2Exit	; Player 2's
+	endif
 	lda.l ExitLevel	; (this port) The level select cheat: the level now
 	and.w #$00FF
 	cmp.w #$0057
@@ -345,6 +369,114 @@ RAGE9200:
 	stz.w _ResetCount	; Force Credits Display
 	jsl.l CheckSumVars
 	jmp.w RAGE2000
+
+	if !MERGED	; (both engines in one ROM)
+;
+;	* * * * * * *       FROM THE OTHER ENGINE (BOTH ENGINES IN ONE ROM)       * * * * * * *
+;
+;	handover.asm HandoverIn: the title, or the game chosen in the other engine's
+;	New Game menus (skill, first level; the split screen: co-op or deathmatch).
+;
+RAGEHandover:
+	rep #$30		; mode 'AX!'
+	lda.w #0	; (the handover is done)
+	sta.l HO_MAGIC
+	sta.l CheatLevelSelect	; (this port) The level select cheat: off (this engine's RAM)
+	lda.l HO_WHAT
+	bne RAGEH100
+	jmp.w RAGE2000	; The title
+RAGEH100:
+	jsl.l InitSNES	; Initialize SNES (as RAGE2000)
+	jsl.l SaveInit
+	jsl.l RumbleResetL
+	rep #$30		; mode 'AX!'
+	lda.l HO_SKILL	; The new game
+	sta.w _SkillLevel
+	lda.l HO_LEVEL
+	sta.w TitleLevel
+	stz.w TitleLoad
+	if !TWOPLAYERS	; (split screen)
+	lda.l HO_MODE	; Co-op or deathmatch
+	and.w #(gmDM|gmMonsters)
+	sta.w _GameMode
+	endif
+	jsl.l CheckSumVars
+	jmp.w RAGE3000
+	endif
+
+	if !TWOPLAYERS	; (split screen)
+;
+;	* * * * * * *       PLAYER 2'S INVENTORY (SPLIT SCREEN)       * * * * * * *
+;
+;	P2Carry (GSU RAM, _PlayerBullets' layout) is player 2's inventory from
+;	level to level; _RLP2Carry (rlsplit.asm) gives it to player 2 at the
+;	level's start.  Player 1's (_RLP2FromP1), or at a level's exit player
+;	2's own (_RLP2Exit: a dead player 2 starts the next level as a new
+;	player).
+;
+	; mode 'A'
+_RLP2FromP1:
+	php
+	rep #$30		; mode 'AX!'
+	ldx.w #((_PlayerBackPack+2)-_PlayerBullets)-2
+._1:
+	lda.w _PlayerBullets,x
+	sta.l P2Carry,x
+	dex
+	dex
+	bpl ._1
+	plp
+	rts
+	; mode 'A'
+_RLP2Exit:
+	php
+	rep #$20		; mode 'A!'
+	lda.l PlayerObject2+rloHealth
+	beq ._new
+	bmi ._new
+	sta.l P2Carry+(_PlayerHealth-_PlayerBullets)
+	lda.l P2SaveC+(PlayerArmor-PlayerAmmo)
+	sta.l P2Carry+(_PlayerArmor-_PlayerBullets)
+	lda.l P2SaveC+(PlayerKeys-PlayerAmmo)
+	if !RLDOOM2MONSTERS != 0	; No keys in the next level, as player 1 (RAGE5000;
+	and.w #$FF00|pkSuperShotGun	;  the weapons in the high byte; DOOM II: the
+	else	;  Super Shotgun stays)
+	and.w #$FF00
+	endif
+	sta.l P2Carry+(_PlayerKeys-_PlayerBullets)
+	lda.l P2SaveB+(WeaponBullets-WeaponData)
+	sta.l P2Carry+(_PlayerBullets-_PlayerBullets)
+	lda.l P2SaveB+(WeaponShells-WeaponData)
+	sta.l P2Carry+(_PlayerShells-_PlayerBullets)
+	lda.l P2SaveB+(WeaponRockets-WeaponData)
+	sta.l P2Carry+(_PlayerRockets-_PlayerBullets)
+	lda.l P2SaveB+(WeaponCells-WeaponData)
+	sta.l P2Carry+(_PlayerCells-_PlayerBullets)
+	lda.l P2SaveD+(WeaponType-WeaponType)
+	sta.l P2Carry+(_PlayerWeapon-_PlayerBullets)
+	lda.l P2SaveA+(BackPack-PlayerJoyOld)
+	and.w #$00FF
+	sta.l P2Carry+(_PlayerBackPack-_PlayerBullets)
+	plp
+	rts
+._new:
+	lda.w #100
+	sta.l P2Carry+(_PlayerHealth-_PlayerBullets)
+	lda.w #0
+	sta.l P2Carry+(_PlayerArmor-_PlayerBullets)
+	sta.l P2Carry+(_PlayerShells-_PlayerBullets)
+	sta.l P2Carry+(_PlayerRockets-_PlayerBullets)
+	sta.l P2Carry+(_PlayerCells-_PlayerBullets)
+	sta.l P2Carry+(_PlayerBackPack-_PlayerBullets)
+	lda.w #50
+	sta.l P2Carry+(_PlayerBullets-_PlayerBullets)
+	lda.w #((wtbFist|wtbPistol)<<8)
+	sta.l P2Carry+(_PlayerKeys-_PlayerBullets)
+	lda.w #wtPistol
+	sta.l P2Carry+(_PlayerWeapon-_PlayerBullets)
+	plp
+	rts
+	endif
 
 
 ;

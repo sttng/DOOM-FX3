@@ -14,7 +14,7 @@
 	incsrc "src/include/music.inc"
 
 
-	%section(ENGINE_GSUCODE)
+	%section(ENGINE_GSUDATA)	; (this port) out of FX code bank 0 (read with ROMB = bank(_RLSoundEffects))
 	arch superfx
 
 

@@ -41,7 +41,7 @@
 	!rSector = r6	; Object's Sector
 
 
-	%align_pad(7, 16, (_RLMoveXY5-_RM5XY2000)&$0F)	; align 16,(_RLMoveXY5-_RM5XY2000)&$0f
+	%align_pad(16, (_RLMoveXY5-_RM5XY2000)&$0F)	; align 16,(_RLMoveXY5-_RM5XY2000)&$0f
 ;
 ;	* * * * * * *       REALITY_ENGINE MOVE RLOBJECT XY       * * * * * * *
 ;
