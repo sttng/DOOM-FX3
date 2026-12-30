@@ -1,0 +1,13 @@
+build/
+data/
+*.pyc
+__pycache__/
+data
+src/buildid.inc
+gamedata-*/
+__pycache__/
+src/TQIDLE.opt
+tools/mesenrun/mesenrun
+tools/mesenrun/mesenrun.o
+tools/music/spcrender/spcrender
+roms/
