@@ -41,7 +41,7 @@
 	!rInvulnerableCount = r3	; Invulnerability Count
 
 
-	%align_pad(7, 16, (_RLBuildTraceFloors3-_TRF3S2200)&$0F)	; align 16,(_RLBuildTraceFloors3-_TRF3S2200)&$0f
+	%align_pad(16, (_RLBuildTraceFloors3-_TRF3S2200)&$0F)	; align 16,(_RLBuildTraceFloors3-_TRF3S2200)&$0f
 _RLBuildTraceFloors3:
 	lms r0,(TRObjPlotPtr&$FFFF)	; Start of Floors/Ceilings: after the ObjPlotData
 	inc r0	; (word aligned, _RLBuildTraceFloors)
@@ -53,7 +53,7 @@ _RLBuildTraceFloors3:
 	to !rFloorsPtr
 	sub r1
 	lms !rFloorsPtrEnd,(TRFloorsEnd&$FFFF)	; End of Floors/Ceilings
-	lms !rInvulnerableCount,(InvulnerableCount&$FFFF)	; Invulnerability
+	lm !rInvulnerableCount,(ViewInvul&$FFFF)	; Invulnerability (the view's player's)
 ;
 	ibt r0,#bank(RLSCNPixScale)	; RL->SCN Pixel Scaling Table
 	romb

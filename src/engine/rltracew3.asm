@@ -51,7 +51,7 @@
 	!rWallPlotPtrP = r14	; Pointer within WallPlotData Previous
 
 
-	%align_pad(8, 16, (_RLBuildTraceWalls3-_TRW3S1400)&$0F)	; align 16,(_RLBuildTraceWalls3-_TRW3S1400)&$0f
+	%align_pad(16, (_RLBuildTraceWalls3-_TRW3S1400)&$0F)	; align 16,(_RLBuildTraceWalls3-_TRW3S1400)&$0f
 ;
 ;	* * * * * * *       INITIALIZE WALLPLOT INDEX       * * * * * * *
 ;
@@ -91,7 +91,7 @@ _TRW3S1400:
 	%CACHEE(_RLBuildTraceWalls3)
 
 
-	%align_pad(7, 16, (_TRW3S9000-_TRW3S2200)&$0F)	; align 16,(_TRW3S9000-_TRW3S2200)&$0f
+	%align_pad(16, (_TRW3S9000-_TRW3S2200)&$0F)	; align 16,(_TRW3S9000-_TRW3S2200)&$0f
 ;
 ;	* * * * * * *       FINISHED TRACING WALL VISIBLE SEGMENTS       * * * * * * *
 ;

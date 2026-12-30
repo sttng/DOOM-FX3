@@ -41,14 +41,14 @@
 	!rInvulnerableCount = r13	; Invulnerability Count
 
 
-	%align_pad(15, 16, (_RLBuildTraceWalls4-_TRW4S2200)&$0F)	; align 16,(_RLBuildTraceWalls4-_TRW4S2200)&$0f
+	%align_pad(16, (_RLBuildTraceWalls4-_TRW4S2200)&$0F)	; align 16,(_RLBuildTraceWalls4-_TRW4S2200)&$0f
 _RLBuildTraceWalls4:
 	iwt !rVSeg,#lo16(_RLVSegList-rlvSize+rlvXsT)	; START of VSegList
 	lms !rVSegEnd,(VSegListEnd&$FFFF)	; END of VSegList
 ;	move	r0,#rlvXsT
 ;	with	rVSegEnd
 ;	add	r0
-	lms !rInvulnerableCount,(InvulnerableCount&$FFFF)	; Invulnerability
+	lm !rInvulnerableCount,(ViewInvul&$FFFF)	; Invulnerability (the view's player's)
 ;
 	%CACHEB(_RLBuildTraceWalls4)
 ;

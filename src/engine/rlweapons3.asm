@@ -35,7 +35,7 @@
 	!rObj = r12	; Pointer to Current RLObject
 	!rVObj = r9	; Pointer to Current VisibleObject
 
-	%align_pad(13, 16, (_RLFE9200-_RLFireTargetAlign)&$0F)	; align 16,(_RLFE9200-_RLFireTargetAlign)&$0f
+	%align_pad(16, (_RLFE9200-_RLFireTargetAlign)&$0F)	; align 16,(_RLFE9200-_RLFireTargetAlign)&$0f
 ;
 ;	>>>   FINISHED CREATING TARGET LIST   <<<
 ;
@@ -54,6 +54,14 @@ _RLFireTarget:
 	iwt !rrlpfFlags,#(rlpfActive|rlpfTarget)	; RLObject TARGETTING Flags
 _RLFireTarget2:
 	iwt !rVObj,#lo16(VObjListStart-1)	; START of VObjList
+	if !TWOPLAYERS	; (split screen)
+	lm r0,(PlayerPassNo&$FFFF)	; player 2: view 2's (the last built)
+	dec r0
+	bpl ._p2
+	nop
+	iwt !rVObj,#lo16(VObjHead1-1)	; player 1: view 1's
+._p2:
+	endif
 	iwt !rTargetListPtr,#lo16(_RLTargetList)	; START of TargetList
 	if useMULTIPLAYER == 0
 	lm !rPAngle,(PlayerObject+rloAngle&$FFFF)	; Get PlayerAngle
@@ -357,7 +365,7 @@ _RLFirePlasma:
 ;
 ;	* * * * * * *       FIRE BFG9000       * * * * * * *
 ;
-	%align_pad(10, 16, (_RLFireBFG-_RLFireProjectileAlign)&$0F)	; align 16,(_RLFireBFG-_RLFireProjectileAlign)&$0f
+	%align_pad(16, (_RLFireBFG-_RLFireProjectileAlign)&$0F)	; align 16,(_RLFireBFG-_RLFireProjectileAlign)&$0f
 _RLFireBFG:
 	iwt !rrlpfFlags,#(rlpfActive|rlpfTarget|rlpfMovable)	; RLObject TARGETTING Flags
 	link #4	; Create TargetList
@@ -585,6 +593,14 @@ _RLFP3400:
 	to r4
 	%add_i(rloFlags)
 	getbh	; BirthType
+	if !TWOPLAYERS	; (split screen)
+	lm r1,(PlayerPassNo&$FFFF)	; the owner: $04 a player's, + $02 player 2's
+	with r1
+	add r1
+	with r1
+	%add_i(4)
+	or r1
+	endif
 ;	from	r0				; Flags/Type
 	stw (r4)
 ;
@@ -874,7 +890,7 @@ _RLFirePistol:
 ;
 ;	* * * * * * *       FIRE SHOTGUN       * * * * * * *
 ;
-	%align_pad(14, 16, (_RLFireShotGun-_RLFireGunAlign)&$0F)	; align 16,(_RLFireShotGun-_RLFireGunAlign)&$0f
+	%align_pad(16, (_RLFireShotGun-_RLFireGunAlign)&$0F)	; align 16,(_RLFireShotGun-_RLFireGunAlign)&$0f
 _RLFireShotGun:
 	link #4	; Create TargetList
 	if usePATCH == 0

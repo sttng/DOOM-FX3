@@ -45,7 +45,7 @@
 	!rYInvStepF = !rY2	; YInvStepDelta Fraction
 
 
-	%align_pad(0, 16, (_BV1L9000-_BV1L2200)&$0F)	; align 16,(_BV1L9000-_BV1L2200)&$0f
+	%align_pad(16, (_BV1L9000-_BV1L2200)&$0F)	; align 16,(_BV1L9000-_BV1L2200)&$0f
 
 ;
 ;	* * * * * * *       FINISHED CALCULATING VSEGMENTS' SCALE       * * * * * * *

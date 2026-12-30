@@ -329,6 +329,9 @@ _SaveWriteSlot:
 	lda.l _SkillLevel	; level / skill
 	xba
 	and.w #$FF00
+	if !SPLIT	; (split screen) The skill's bit 7: a split-screen save
+	ora.w #$8000
+	endif
 	sta.b Temp2
 	lda.l Level
 	and.w #$00FF
@@ -515,12 +518,32 @@ SaveSlotText:
 	plp
 	rtl
 .used:
+	if !MERGED	; (both engines in one ROM) The other engine's save?
+	lda.l SAVEBASE+8+2,x
+	and.w #$8000
+	if !SPLIT	; (split screen)
+	eor.w #$8000
+	endif
+	beq .mine
+	ldx.w #0
+-
+	lda.l _SaveOtherText,x
+	sta.l SaveText,x
+	inx
+	inx
+	cpx.w #20
+	bcc -
+	plp
+	rtl
+.mine:
+	endif
 	lda.l SAVEBASE+8+2,x	; level
 	and.w #$00FF
 	bra _SaveLevelText
 ;
 ;	.A = level: its text ("E1M3 TOXIN REFINERY") into SaveText (the level
-;	select cheat's level select, rlmenus.asm)
+;	selects: the deathmatch's, title.asm and rlmenus.asm, the level select
+;	cheat's, rlmenus.asm)
 ;
 LevelText:
 	php
@@ -615,6 +638,14 @@ _SaveLevelText:
 
 _SaveEmptyText:
 	db "EMPTY SLOT",0,0
+	if !MERGED	; (both engines in one ROM: loads only into its own)
+_SaveOtherText:
+	if !SPLIT	; (split screen)
+	db "SINGLE PLAYER SAVE",0,0
+	else	; (one player)
+	db "MULTIPLAYER SAVE",0,0,0,0
+	endif
+	endif
 
 ;
 ;	* * * * * * *       HELPERS (dbr $7E, mode AX)       * * * * * * *
@@ -835,6 +866,14 @@ _SaveUnpack:
 	asl a
 	asl a
 	tax
+	if !MERGED	; (both engines in one ROM) this engine's save?
+	lda.l SAVEBASE+8+2,x
+	and.w #$8000
+	if !SPLIT	; (split screen)
+	eor.w #$8000
+	endif
+	bne .bad
+	endif
 	lda.l SAVEBASE+8+6,x	; same state layout?
 	cmp.w #!SaveRawSize
 	bne .bad
@@ -1069,9 +1108,6 @@ _SaveCompress:
 	adc.b Temp2+2
 	sta.b Temp
 	sta.b Temp+2
-	jmp.w .loop
-.lit:			; (unused: ._lit is the one branched to)
-	inc.b Temp
 	jmp.w .loop
 .done:
 	lda.w #!SaveRawSize

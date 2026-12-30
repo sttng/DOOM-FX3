@@ -46,7 +46,7 @@
 	!rVSegMaxY = r13	; Maximum VisibleSegment World Y Distance
 
 
-	%align_pad(11, 16, (_TRWS9000-_TRWS2000)&$0F)	; align 16,(_TRWS9000-_TRWS2000)&$0f
+	%align_pad(16, (_TRWS9000-_TRWS2000)&$0F)	; align 16,(_TRWS9000-_TRWS2000)&$0f
 ;
 ;	* * * * * * *       FINISHED TRACING WALL VISIBLE SEGMENTS       * * * * * * *
 ;

@@ -56,7 +56,7 @@ _TRO3S9000:
 	nop
 
 
-	%align_pad(14, 16, (_RLBuildTraceObjs3-_TRO3S2200)&$0F)	; align 16,(_RLBuildTraceObjs3-_TRO3S2200)&$0f
+	%align_pad(16, (_RLBuildTraceObjs3-_TRO3S2200)&$0F)	; align 16,(_RLBuildTraceObjs3-_TRO3S2200)&$0f
 _RLBuildTraceObjs3:
 	iwt !rVObj,#lo16(VObjListStart-2)	; START of VObjList
 ;

@@ -46,7 +46,7 @@
 
 
 
-	%align_pad(11, 16, (_TRF2S9000-_TRF2S2200)&$0F)	; align 16,(_TRF2S9000-_TRF2S2200)&$0f
+	%align_pad(16, (_TRF2S9000-_TRF2S2200)&$0F)	; align 16,(_TRF2S9000-_TRF2S2200)&$0f
 ;
 ;	* * * * * * *       COMPLETED CALCULATING FLOOR/CEILING RANGES       * * * * * * *
 ;

@@ -45,7 +45,7 @@
 	!rNumDrawPixF = !rClipRangePtr	; #Fractionary Pixels to Draw
 
 
-	%align_pad(13, 16, (_RLBuildTraceWalls2-_TRW2S1400)&$0F)	; align 16,(_RLBuildTraceWalls2-_TRW2S1400)&$0f
+	%align_pad(16, (_RLBuildTraceWalls2-_TRW2S1400)&$0F)	; align 16,(_RLBuildTraceWalls2-_TRW2S1400)&$0f
 ;
 ;	* * * * * * *       INITIALIZE CLIPRANGE       * * * * * * *
 ;
@@ -92,7 +92,7 @@ _TRW2S1400:
 	%CACHEE(_RLBuildTraceWalls2)
 
 
-	%align_pad(0, 16, (_TRW2S9000-_RLAddWallAlign)&$0F)	; align 16,(_TRW2S9000-_RLAddWallAlign)&$0f
+	%align_pad(16, (_TRW2S9000-_RLAddWallAlign)&$0F)	; align 16,(_TRW2S9000-_RLAddWallAlign)&$0f
 ;
 ;	* * * * * * *       FINISHED TRACING WALL VISIBLE SEGMENTS       * * * * * * *
 ;

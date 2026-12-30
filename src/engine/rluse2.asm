@@ -34,7 +34,7 @@
 	!rLineFlagsMask = !rLX0	; LineFlags Mask
 
 
-	%align_pad(12, 16, (_RU2XY10000-_RU2XY2000)&$0F)	; align 16,(_RU2XY10000-_RU2XY2000)&$0f
+	%align_pad(16, (_RU2XY10000-_RU2XY2000)&$0F)	; align 16,(_RU2XY10000-_RU2XY2000)&$0f
 
 ;
 ;	* * * * * * *       SWITCH WEAPONS?       * * * * * * *

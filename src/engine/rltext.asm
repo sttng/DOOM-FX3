@@ -34,7 +34,7 @@
 	!rTextDataB = r13	; Bank of Text
 
 
-	%align_pad(14, 16, (_RLText-_RLTextAlign)&$0F)	; align 16,(_RLText-_RLTextAlign)&$0f
+	%align_pad(16, (_RLText-_RLTextAlign)&$0F)	; align 16,(_RLText-_RLTextAlign)&$0f
 _RLText:
 	ibt r0,#%00000000	; Transp.On,NoDither,8-BitColour,NoSpr.
 	cmode
@@ -128,6 +128,19 @@ _TXT900:
 
 	%CACHEE(_RLText)
 
+;
+;	(this port) _RLText for the automap (rlautomap.asm, in another bank):
+;	reached by LJMP, back by LJMP to _DAMTextRet.
+;
+_RLTextFar:
+	link #4
+	iwt r15,#lo16(_RLText)
+	nop
+	iwt r0,#lo16(_DAMTextRet)
+	ibt r8,#bank(_DAMTextRet)
+	ljmp r8
+	nop
+
 
 ;
 ;	* * * * * * *       RLENGINE FONT DATA       * * * * * * *
@@ -135,3 +148,4 @@ _TXT900:
 	%section(RL_FONT_DATA)
 RLFontDef:
 	incbin "data/RLDATA/ART/rlfont.def0":(1*64)..(1*64)+(58*64)
+

@@ -34,8 +34,13 @@ _RISB100:
 	sta.w OAMAA+4
 	lda.w #%1010101010101010	; 2x2, HMsb=0
 	sta.w OAMAA+6
+	if !HUDBARS	; (split screen)
+	sta.w OAMAA+8	; player 2's digits: 32-39
+	lda.w #%0010101010101010	;  and 40, the icons 41-46
+	sta.w OAMAA+10
+	endif
 ;
-	ldx.w #((3+8+(StatFaceCharX*StatFaceCharY)+3+3+3)*4)-2	; Initialize Fixed OAMs
+	ldx.w #(RLStatOAMs*4)-2	; Initialize Fixed OAMs
 _RISB200:
 	lda.l _RLStatOAMs,x
 	sta.w OAMA+(0*4),x
@@ -43,8 +48,38 @@ _RISB200:
 	dex
 	bpl _RISB200
 ;
+	if !HUDBARS	; (split screen)
+	lda.w _GameMode	; Deathmatch: the frags, not the keys
+	beq ._co
+	ldx.w #0
+._dm:
+	lda.l _RLStatFragOAMs,x
+	sta.w OAMA+(0*4),x
+	lda.l _RLStatFragOAMs+12,x
+	sta.w OAMA+(11*4),x
+	inx
+	inx
+	cpx.w #12
+	bcc ._dm
+	lda.w OAMAA+0	; 16x16: OAMs 0-2, 11-13
+	ora.w #%0000000000101010
+	sta.w OAMAA+0
+	lda.w OAMAA+2
+	ora.w #%0000101010000000
+	sta.w OAMAA+2
+._co:
+;
+	ldx.w #lo16(StatusBarXFer)	; Transfer StatusBar DataBlock
+	lda.w _GameMode	; Deathmatch: its picture (frags, no keys)
+	beq ._co2
+	ldx.w #lo16(StatusBarDMXFer)
+	assert bank(StatusBarDMXFer) == bank(StatusBarXFer), "StatusBarDMXFer: StatusBarXFer's bank"
+._co2:
+	sep #$20		; mode 'a!'
+	else	; (one player)
 	sep #$20		; mode 'a!'
 	ldx.w #lo16(StatusBarXFer)	; Transfer StatusBar DataBlock
+	endif
 	lda.b #bank(StatusBarXFer)
 	jsl.l XFer
 ;
@@ -99,32 +134,80 @@ _RISB400:
 ;
 ;	* * * * * * *       TABLE OF SPRITE OAMS       * * * * * * *
 ;
+	if !HUDBARS	; (split screen)
+	incsrc "data/RLDATA/hudicons.inc"	; the icons' OBJ palettes (tools/hudnums.py)
+	function hudicon(k,p) = ((($30|(p<<1)|(((StatIconChr+2*k)>>8)&1))<<8)|((StatIconChr+2*k)&$FF))
+	endif
 _RLStatOAMs:
 	dw ((StatKeyBPosY+0)<<8)+(StatKeyBPosX+0),(%00111100<<8)+lo16(((vmKEYSDEF&$1FFF)>>4)+(0*1))
 	dw ((StatKeyYPosY+0)<<8)+(StatKeyYPosX+0),(%00111110<<8)+lo16(((vmKEYSDEF&$1FFF)>>4)+(1*1))
 	dw ((StatKeyRPosY+0)<<8)+(StatKeyRPosX+0),(%00111100<<8)+lo16(((vmKEYSDEF&$1FFF)>>4)+(2*1))
 ;
-	dw ((StatArmsPosY+0)<<8)+(StatArmsPosX+0),(%00110010<<8)+lo16(((vmARMSDEF&$1FFF)>>4)+(0*1))
-	dw ((StatArmsPosY+0)<<8)+(StatArmsPosX+8),(%00110010<<8)+lo16(((vmARMSDEF&$1FFF)>>4)+(1*1))
-	dw ((StatArmsPosY+0)<<8)+(StatArmsPosX+16),(%00110010<<8)+lo16(((vmARMSDEF&$1FFF)>>4)+(2*1))
-	dw ((StatArmsPosY+0)<<8)+(StatArmsPosX+24),(%00110010<<8)+lo16(((vmARMSDEF&$1FFF)>>4)+(3*1))
-	dw ((StatArmsPosY+8)<<8)+(StatArmsPosX+0),(%00110010<<8)+lo16(((vmARMSDEF&$1FFF)>>4)+(4*1))
-	dw ((StatArmsPosY+8)<<8)+(StatArmsPosX+8),(%00110010<<8)+lo16(((vmARMSDEF&$1FFF)>>4)+(5*1))
-	dw ((StatArmsPosY+8)<<8)+(StatArmsPosX+16),(%00110010<<8)+lo16(((vmARMSDEF&$1FFF)>>4)+(6*1))
-	dw ((StatArmsPosY+8)<<8)+(StatArmsPosX+24),(%00110010<<8)+lo16(((vmARMSDEF&$1FFF)>>4)+(7*1))
+	if !HUDBARS	; (split screen)
+	for p = 0..2	; The current weapon in the face's box: player 1 (3-10),
+	!dy #= !p*StatP2DY	;  player 2 (14-21, the face's characters 4-11)
+	if !p == 0
+	!ac #= ((vmARMSDEF&$1FFF)>>4)
+	else
+	!ac #= ((vmFACEDEF&$1FFF)>>4)+4
+	endif
+	for r = 0..2
+	for c = 0..4
+	dw ((StatArmsPosY+!dy+(!r*8))<<8)+(StatArmsPosX+(!c*8)),(%00110010<<8)+lo16(!ac+(!r*4)+!c)
+	endfor
+	endfor
+	if !p == 0
 ;
-	dw ((StatFacePosY+0)<<8)+(StatFacePosX+0),(%00110000<<8)+lo16(((vmFACEDEF&$1FFF)>>4)+(0*1))
-	dw ((StatFacePosY+0)<<8)+(StatFacePosX+8),(%00110000<<8)+lo16(((vmFACEDEF&$1FFF)>>4)+(1*1))
-	dw ((StatFacePosY+0)<<8)+(StatFacePosX+16),(%00110000<<8)+lo16(((vmFACEDEF&$1FFF)>>4)+(2*1))
-	dw ((StatFacePosY+8)<<8)+(StatFacePosX+0),(%00110000<<8)+lo16(((vmFACEDEF&$1FFF)>>4)+(3*1))
-	dw ((StatFacePosY+8)<<8)+(StatFacePosX+8),(%00110000<<8)+lo16(((vmFACEDEF&$1FFF)>>4)+(4*1))
-	dw ((StatFacePosY+8)<<8)+(StatFacePosX+16),(%00110000<<8)+lo16(((vmFACEDEF&$1FFF)>>4)+(5*1))
-	dw ((StatFacePosY+16)<<8)+(StatFacePosX+0),(%00110000<<8)+lo16(((vmFACEDEF&$1FFF)>>4)+(6*1))
-	dw ((StatFacePosY+16)<<8)+(StatFacePosX+8),(%00110000<<8)+lo16(((vmFACEDEF&$1FFF)>>4)+(7*1))
-	dw ((StatFacePosY+16)<<8)+(StatFacePosX+16),(%00110000<<8)+lo16(((vmFACEDEF&$1FFF)>>4)+(8*1))
-	dw ((StatFacePosY+24)<<8)+(StatFacePosX+0),(%00110000<<8)+lo16(((vmFACEDEF&$1FFF)>>4)+(9*1))
-	dw ((StatFacePosY+24)<<8)+(StatFacePosX+8),(%00110000<<8)+lo16(((vmFACEDEF&$1FFF)>>4)+(10*1))
-	dw ((StatFacePosY+24)<<8)+(StatFacePosX+16),(%00110000<<8)+lo16(((vmFACEDEF&$1FFF)>>4)+(11*1))
+	dw ((StatKeyBPosY+StatP2DY)<<8)+(StatKeyBPosX+0),(%00111100<<8)+lo16(((vmFACEDEF&$1FFF)>>4)+(0*1))	; Player 2's keys
+	dw ((StatKeyYPosY+StatP2DY)<<8)+(StatKeyYPosX+0),(%00111110<<8)+lo16(((vmFACEDEF&$1FFF)>>4)+(1*1))	;  (the face's characters)
+	dw ((StatKeyRPosY+StatP2DY)<<8)+(StatKeyRPosX+0),(%00111100<<8)+lo16(((vmFACEDEF&$1FFF)>>4)+(2*1))
+	endif
+	endfor
+	dw (MaxViewScanLines<<8),0	; (22: unused)
+;
+	for p = 0..2	; Digits: player 1 (23-31), player 2 (32-40)
+	!dy #= !p*StatP2DY
+	dw ((StatAmmoPosY+!dy)<<8)+(StatAmmoPosX+StatDigitX0),(%00111100<<8)
+	dw ((StatAmmoPosY+!dy)<<8)+(StatAmmoPosX+StatDigitX0+StatDigitDX),(%00111100<<8)
+	dw ((StatAmmoPosY+!dy)<<8)+(StatAmmoPosX+StatDigitX0+2*StatDigitDX),(%00111100<<8)
+	dw ((StatHealthPosY+!dy)<<8)+(StatHealthPosX+StatDigitX0),(%00111100<<8)
+	dw ((StatHealthPosY+!dy)<<8)+(StatHealthPosX+StatDigitX0+StatDigitDX),(%00111100<<8)
+	dw ((StatHealthPosY+!dy)<<8)+(StatHealthPosX+StatDigitX0+2*StatDigitDX),(%00111100<<8)
+	dw ((StatArmorPosY+!dy)<<8)+(StatArmorPosX+StatDigitX0),(%00111100<<8)
+	dw ((StatArmorPosY+!dy)<<8)+(StatArmorPosX+StatDigitX0+StatDigitDX),(%00111100<<8)
+	dw ((StatArmorPosY+!dy)<<8)+(StatArmorPosX+StatDigitX0+2*StatDigitDX),(%00111100<<8)
+	endfor
+	for p = 0..2	; Icons: player 1 (41-43), player 2 (44-46)
+	!dy #= !p*StatP2DY
+	dw ((StatAmmoPosY+!dy)<<8)+StatIconAmmoX,hudicon(0,!HUDPAL0)	; the clip
+	dw ((StatHealthPosY+!dy)<<8)+StatIconHealthX,hudicon(1,!HUDPAL1)	; the medikit
+	dw ((StatArmorPosY+!dy)<<8)+StatIconArmorX,hudicon(2,!HUDPAL2)	; the green armor
+	endfor
+_RLStatOAMsE:
+	assert _RLStatOAMsE-_RLStatOAMs == RLStatOAMs*4, "_RLStatOAMs: RLStatOAMs entries"
+;
+;	Deathmatch: OAMs 0-2 (player 1) and 11-13 (player 2): the
+;	frags' 2 digits (chars: _RLUpdateStatusBar) and the skull
+;
+_RLStatFragOAMs:
+	for p = 0..2
+	!dy #= !p*StatP2DY
+	dw ((StatFragsPosY+!dy)<<8)+(StatFragsPosX),(%00111100<<8)
+	dw ((StatFragsPosY+!dy)<<8)+(StatFragsPosX+StatDigitDX),(%00111100<<8)
+	dw ((StatFragsPosY+!dy)<<8)+StatIconFragsX,hudicon(3,!HUDPAL3)
+	endfor
+	else	; (one player)
+	for r = 0..2	; The current weapon (3-10)
+	for c = 0..4
+	dw ((StatArmsPosY+(!r*8))<<8)+(StatArmsPosX+(!c*8)),(%00110010<<8)+lo16(((vmARMSDEF&$1FFF)>>4)+(!r*4)+!c)
+	endfor
+	endfor
+;
+	for r = 0..4	; The face (11-22)
+	for c = 0..3
+	dw ((StatFacePosY+(!r*8))<<8)+(StatFacePosX+(!c*8)),(%00110000<<8)+lo16(((vmFACEDEF&$1FFF)>>4)+(!r*3)+!c)
+	endfor
+	endfor
 ;
 	dw ((StatAmmoPosY+0)<<8)+(StatAmmoPosX+0),(%00111100<<8)
 	dw ((StatAmmoPosY+0)<<8)+(StatAmmoPosX+15),(%00111100<<8)
@@ -137,17 +220,50 @@ _RLStatOAMs:
 	dw ((StatArmorPosY+0)<<8)+(StatArmorPosX+0),(%00111100<<8)
 	dw ((StatArmorPosY+0)<<8)+(StatArmorPosX+15),(%00111100<<8)
 	dw ((StatArmorPosY+0)<<8)+(StatArmorPosX+31),(%00111100<<8)
+	endif
 
 
 ;
 ;	* * * * * * *       TRANSFER LISTS       * * * * * * *
 ;
 	; mode '@A@X'
+	if !HUDBARS	; (split screen)
+StatusBarDMXFer:	; deathmatch: its picture, then as below
+	dw xftVRAM16
+	dd RLStatusBarDMDef
+	dd vmSTATDEF
+	dw 0,0,0
+	dw xftVRAM16
+	dd RLHudIconsDef
+	dd vmHUDICONS
+	dw 0,0,0
+	dw xftVRAMF16+xftRAW
+	dd StatusBarXFer0
+	dd vmKEYSDEF
+	dw (32*4)
+	dw 0,0
+	dw xftVRAMF16+xftRAW
+	dd StatusBarXFer0
+	dd vmFACEDEF
+	dw (32*4)
+	dw 0,0
+	dw xftRAM
+	dd RLStatNumDef
+	dd DeCompBuffer
+	dw 0,0,0
+	dw xftEND
+	endif
 StatusBarXFer:
 	dw xftVRAM16	; Transfer StatusBar Def
 	dd RLStatusBarDef
 	dd vmSTATDEF
 	dw 0,0,0
+	if !HUDBARS	; (split screen)
+	dw xftVRAM16	; The icons
+	dd RLHudIconsDef
+	dd vmHUDICONS
+	dw 0,0,0
+	endif
 ;
 	dw xftVRAMF16+xftRAW	; Transfer Blank Keys/Character Def
 	dd StatusBarXFer0
@@ -156,6 +272,14 @@ StatusBarXFer:
 StatusBarXFer0:
 	dw 0,0
 ;
+	if !HUDBARS	; (split screen)
+	dw xftVRAMF16+xftRAW	; Blank player 2's keys (the face's characters)
+	dd StatusBarXFer0
+	dd vmFACEDEF
+	dw (32*4)
+	dw 0,0
+;
+	endif
 	dw xftRAM	; Transfer StatNum Def
 	dd RLStatNumDef
 	dd DeCompBuffer
@@ -165,33 +289,29 @@ StatusBarXFer0:
 
 
 
-	%section(ENGINE_RAMCODE)
+
 ;
-;	* * * * * * *       UPDATE STATUS BAR       * * * * * * *
+;	* * * * * * *       A PLAYER'S STATUS DIGITS       * * * * * * *
 ;
-	; dbr ?
-	; dpr 0
-_RLUpdateStatusBar:
+;	Ammo, health and armor of a player into its 9 digit
+;	OAMs (from OAM# <o>; <dy>: its bar below player 1's).  mode 'aX'.
 ;
-;	>>>   AMMO   <<<
-;
-	sep #$20
-	rep #$10		; mode 'aX!'
-	ldx.w PlayerAmmo+!RLSNESGSUXVarsO	; Get Player's Ammo Digits
+macro StatDigits(ammo, health, armor, o, dy)
+	ldx.w <ammo>	; Get Player's Ammo Digits
 	stx.w WRDIVL
 	lda.b #10
 	sta.w WRDIVB
-	lda.b #StatAmmoPosY	; Normal Ammo?
+	lda.b #StatAmmoPosY+<dy>	; Normal Ammo?
 	txy
-	bpl _RLUSB200
+	bpl ?ammo
 	lda.b #MaxViewScanLines	; No, Fist/ChainSaw!
-_RLUSB200:
-	sta.w OAMA+(23*4)+oamsY
-	sta.w OAMA+(24*4)+oamsY
-	sta.w OAMA+(25*4)+oamsY
+?ammo:
+	sta.w OAMA+((<o>+0)*4)+oamsY
+	sta.w OAMA+((<o>+1)*4)+oamsY
+	sta.w OAMA+((<o>+2)*4)+oamsY
 	ldx.w _RDMPYL
 	lda.l _RLStatNumOAMs,x
-	sta.w OAMA+(25*4)+oamsChr
+	sta.w OAMA+((<o>+2)*4)+oamsChr
 	ldx.w _RDDIVL
 	stx.w WRDIVL
 	lda.b #10
@@ -207,14 +327,11 @@ _RLUSB200:
 	nop
 	ldx.w _RDDIVL
 	lda.l _RLStatNumOAMs,x
-	sta.w OAMA+(23*4)+oamsChr
+	sta.w OAMA+((<o>+0)*4)+oamsChr
 	ldx.w _RDMPYL
 	lda.l _RLStatNumOAMs,x
-	sta.w OAMA+(24*4)+oamsChr
-;
-;	>>>   HEALTH   <<<
-;
-	ldx.w PlayerHealth+!RLSNESGSUXVarsO	; Get Player's Health Digits
+	sta.w OAMA+((<o>+1)*4)+oamsChr
+	ldx.w <health>	; Get Player's Health Digits
 	stx.w WRDIVL
 	tya
 	sta.w WRDIVB
@@ -229,7 +346,7 @@ _RLUSB200:
 	nop
 	ldx.w _RDMPYL
 	lda.l _RLStatNumOAMs,x
-	sta.w OAMA+(28*4)+oamsChr
+	sta.w OAMA+((<o>+5)*4)+oamsChr
 	ldx.w _RDDIVL
 	stx.w WRDIVL
 	tya
@@ -245,14 +362,11 @@ _RLUSB200:
 	nop
 	ldx.w _RDDIVL
 	lda.l _RLStatNumOAMs,x
-	sta.w OAMA+(26*4)+oamsChr
+	sta.w OAMA+((<o>+3)*4)+oamsChr
 	ldx.w _RDMPYL
 	lda.l _RLStatNumOAMs,x
-	sta.w OAMA+(27*4)+oamsChr
-;
-;	>>>   ARMOR   <<<
-;
-	ldx.w PlayerArmor+!RLSNESGSUXVarsO	; Get Player's Armor Digits
+	sta.w OAMA+((<o>+4)*4)+oamsChr
+	ldx.w <armor>	; Get Player's Armor Digits
 	stx.w WRDIVL
 	tya
 	sta.w WRDIVB
@@ -267,7 +381,7 @@ _RLUSB200:
 	nop
 	ldx.w _RDMPYL
 	lda.l _RLStatNumOAMs,x
-	sta.w OAMA+(31*4)+oamsChr
+	sta.w OAMA+((<o>+8)*4)+oamsChr
 	ldx.w _RDDIVL
 	stx.w WRDIVL
 	tya
@@ -283,14 +397,64 @@ _RLUSB200:
 	nop
 	ldx.w _RDDIVL
 	lda.l _RLStatNumOAMs,x
-	sta.w OAMA+(29*4)+oamsChr
+	sta.w OAMA+((<o>+6)*4)+oamsChr
 	ldx.w _RDMPYL
 	lda.l _RLStatNumOAMs,x
-	sta.w OAMA+(30*4)+oamsChr
+	sta.w OAMA+((<o>+7)*4)+oamsChr
+endmacro
+
 ;
+;	Deathmatch: frags <frags> (0-99) into OAMs <o>, <o>+1.  mode 'aX'.
+;
+	if !HUDBARS	; (split screen)
+macro StatFrags(frags, o)
+	ldx.w <frags>
+	cpx.w #100
+	bcc ?f
+	ldx.w #99
+?f:
+	stx.w WRDIVL
+	lda.b #10
+	sta.w WRDIVB
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	ldx.w _RDDIVL
+	lda.l _RLStatNumOAMs,x
+	sta.w OAMA+((<o>+0)*4)+oamsChr
+	ldx.w _RDMPYL
+	lda.l _RLStatNumOAMs,x
+	sta.w OAMA+((<o>+1)*4)+oamsChr
+endmacro
+	endif
+
+	%section(ENGINE_RAMCODE)
+;
+;	* * * * * * *       UPDATE STATUS BAR       * * * * * * *
+;
+	; dbr ?
+	; dpr 0
+_RLUpdateStatusBar:
+	sep #$20
+	rep #$10		; mode 'aX!'
+	%StatDigits(PlayerAmmo+!RLSNESGSUXVarsO, PlayerHealth+!RLSNESGSUXVarsO, PlayerArmor+!RLSNESGSUXVarsO, 23, 0)
+	if !HUDBARS	; (split screen)
+	%StatDigits(P2XAmmo, P2XHealth, P2XArmor, 32, StatP2DY)	; player 2
+	lda.w _GameMode	; Deathmatch: the frags
+	beq ._nf
+	%StatFrags(FragsX+0, 0)
+	%StatFrags(FragsX+2, 11)
+._nf:
+	endif
 	lda.b #rlfStatus	; Status Built
 	trb.b RLFlags
 	rts
+
 ;
 ;	* * * * * * *       TABLE OF SPRITE NUMBERS FOR STATUS DIGITS       * * * * * * *
 ;
@@ -468,7 +632,7 @@ _RCFA900:
 ;	* * * * * * *       ANIMATE PLAYER FACE       * * * * * * *
 ;
 _RLAnimFace:
-	lms r1,(FPSCount+RLGSUSNESXVarsO&$FFFF)
+	lms r1,(FPSCount+!RLGSUSNESXVarsO&$FFFF)
 	lms r0,(PlayerFaceCount&$FFFF)	; #Ticks for Current Face
 ;	with	r0
 	sub r1
@@ -565,7 +729,15 @@ _FacesDeadList:
 ;
 	%section(RL_STATUSBAR_DATA)
 RLStatusBarDef:
+	if !HUDBARS	; (split screen)
+	incbin "data/RLDATA/COMP/Status2P.def0"	; 12 lines, player 2's in rows 0-1, player 1's in 2-3 (tools/hudnums.py)
+RLStatusBarDMDef:	; the deathmatch's (tools/hudnums.py)
+	incbin "data/RLDATA/COMP/StatusDM.def0"
+RLHudIconsDef:	; the icons (tools/hudnums.py)
+	incbin "data/RLDATA/COMP/HudIcons.def0"
+	else	; (one player)
 	incbin "data/RLDATA/COMP/Status.def0"
+	endif
 
 
 ;
@@ -573,7 +745,11 @@ RLStatusBarDef:
 ;
 	%section(RL_STATUSNUM_DATA)
 RLStatNumDef:
+	if !HUDBARS	; (split screen) the intermission's digits (tools/hudnums.py)
+	incbin "data/RLDATA/COMP/StatNum2P.def0"
+	else	; (one player)
 	incbin "data/RLDATA/COMP/StatNum.def0"
+	endif
 
 ;
 ;	* * * * * * *       STATUS BAR FACES DATA       * * * * * * *
@@ -594,4 +770,8 @@ RLStatKeysDef:
 ;
 	%section(RL_STATUSARMS_DATA)
 RLStatArmsDef:
+	if !HUDBARS	; (split screen) in the bars' 12 lines (tools/hudnums.py)
+	incbin "data/RLDATA/COMP/StatArms2P.def0"
+	else	; (one player)
 	incbin "data/RLDATA/COMP/StatArms.def0"
+	endif

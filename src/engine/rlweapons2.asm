@@ -168,7 +168,7 @@ _RLSetWeaponState:
 ;	* * * * * * *       CALL WEAPON STATE CODE       * * * * * * *
 ;
 _RLDoWeaponState:
-	lms r1,(FPSCount+RLGSUSNESXVarsO&$FFFF)	; Subtract FPS Counter
+	lms r1,(FPSCount+!RLGSUSNESXVarsO&$FFFF)	; Subtract FPS Counter
 	lms r0,(WeaponStateCount&$FFFF)	; Time to switch states?
 ;	with	r0
 	sub r1
@@ -250,11 +250,13 @@ _RLRaiseWeapon:
 	dec r0
 	bpl _RLRW900	; Yes, Don't Raise Weapon!
 	nop
-	lms r0,(WeaponTypeBuilt+RLGSUSNESXVarsO&$FFFF)
+	if !FXWEAPON == 0	; (one player; the split screen's GSU draws the weapons: nothing to wait for)
+	lms r0,(WeaponTypeBuilt+!RLGSUSNESXVarsO&$FFFF)
 	lms r1,(WeaponType&$FFFF)
 ;	with	r0				; Is CORRECT Weapon Built?
 	sub r1	; @CMP@
 	bne _RLRW900-1	; No, Don't Raise Weapon!
+	endif
 ;
 ;	>>>   CALCULATE WEAPON SPEED DELTA   <<<
 ;
@@ -377,7 +379,7 @@ _RLReadyChainSaw:
 	sex
 	bne _RLReadyChainSaw2	; Yes, can't use Weapon!
 	nop
-	lms r0,(PlayerJoy+RLGSUSNESXVarsO&$FFFF)	; Get Joystick Buttons
+	lms r0,(PlayerJoy+!RLGSUSNESXVarsO&$FFFF)	; Get Joystick Buttons
 	iwt r1,#pjFIRE	; <A> TO USE WEAPON
 ;	with	r0
 	and r1
@@ -400,7 +402,7 @@ _RLReadyWeapon:
 ;
 ;	>>>   SWAY PLAYER'S WEAPON   <<<
 ;
-	lms r0,(VBlankTotal+RLGSUSNESXVarsO&$FFFF)	; Get VBlank Counter Total
+	lms r0,(VBlankTotal+!RLGSUSNESXVarsO&$FFFF)	; Get VBlank Counter Total
 	ibt r1,#(WeaponSwayVBlanks-1)	; Complete Sway in #VBlanks
 ;	with	r0
 	and r1
@@ -467,7 +469,7 @@ _RLUseWeapon:
 	sex
 	bne _RLUW800	; Yes, can't use Weapon!
 	nop
-	lms r0,(PlayerJoy+RLGSUSNESXVarsO&$FFFF)	; Get Joystick Buttons
+	lms r0,(PlayerJoy+!RLGSUSNESXVarsO&$FFFF)	; Get Joystick Buttons
 	iwt r1,#pjFIRE	; <A> TO USE WEAPON
 ;	with	r0
 	and r1
@@ -662,6 +664,7 @@ _RLWeaponNull:
 	nop
 
 
+	%section(ENGINE_GSUDATA)	; (this port) out of FX code bank 0 (read with ROMB = bank(WeaponsData))
 ;
 ;	* * * * * * *       WEAPONS DATA TABLE       * * * * * * *
 ;

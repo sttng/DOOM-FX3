@@ -43,7 +43,7 @@
 	!rVSegEnd = r13	; Pointer to End of VisibleSegmentList
 
 
-	%align_pad(12, 16, (_BV3L9000-_BV3L2000)&$0F)	; align 16,(_BV3L9000-_BV3L2000)&$0f
+	%align_pad(16, (_BV3L9000-_BV3L2000)&$0F)	; align 16,(_BV3L9000-_BV3L2000)&$0f
 
 ;
 ;	* * * * * * *       FINISHED CALCULATING VSEGMENTS' TEXTURES       * * * * * * *

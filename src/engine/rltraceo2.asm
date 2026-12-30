@@ -42,7 +42,7 @@
 	!rInvulnerableCount = r13	; Invulnerability Count
 
 
-	%align_pad(15, 16, (_TRO2S9000-_TRO2S2200)&$0F)	; align 16,(_TRO2S9000-_TRO2S2200)&$0f
+	%align_pad(16, (_TRO2S9000-_TRO2S2200)&$0F)	; align 16,(_TRO2S9000-_TRO2S2200)&$0f
 ;
 ;	* * * * * * *       COMPLETED CALCULATING OBJ COLOURMAPS       * * * * * * *
 ;
@@ -85,7 +85,7 @@ _TRO2S1200:
 	to !rGlowLightLevel
 	add r0
 ;
-	lms !rInvulnerableCount,(InvulnerableCount&$FFFF)	; Invulnerability
+	lm !rInvulnerableCount,(ViewInvul&$FFFF)	; Invulnerability (the view's player's)
 
 
 	%CACHEB(_RLBuildTraceObjs2)

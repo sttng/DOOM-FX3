@@ -79,7 +79,7 @@ _RLBuildTraceObjs:
 	nop
 
 
-	%align_pad(13, 16, (_TROS9000-_RLAddObjPlotAlign)&$0F)	; align 16,(_TROS9000-_RLAddObjPlotAlign)&$0f
+	%align_pad(16, (_TROS9000-_RLAddObjPlotAlign)&$0F)	; align 16,(_TROS9000-_RLAddObjPlotAlign)&$0f
 ;
 ;	* * * * * * *       FINISHED TRACING VISIBLE OBJECTS       * * * * * * *
 ;
@@ -1223,7 +1223,7 @@ _TMS630:
 	stb (r1)
 	inc r1
 ;	>>>   COLOURMAP (as _RLBuildTraceObjs2)   <<<
-	lms r0,(InvulnerableCount&$FFFF)	; Invulnerability?
+	lm r0,(ViewInvul&$FFFF)	; Invulnerability?  (the view's player's)
 	dec r0
 	bmi _TMS640
 	nop

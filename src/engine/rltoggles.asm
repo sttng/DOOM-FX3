@@ -80,7 +80,7 @@ _TToggle:
 	%add_i(rlmData)
 	to !rTaskData
 	ldw (r0)
-	lms r1,(FPSCount+RLGSUSNESXVarsO&$FFFF)	; Get FPSCount
+	lms r1,(FPSCount+!RLGSUSNESXVarsO&$FFFF)	; Get FPSCount
 ;
 ;	>>>   TOGGLE COUNT EXPIRED?   <<<
 ;

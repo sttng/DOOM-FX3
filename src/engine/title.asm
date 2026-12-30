@@ -14,6 +14,9 @@
 	incsrc "src/include/music.inc"
 	incsrc "src/include/savegame.inc"
 	incsrc "data/RLDATA/COMP/titlemenu.inc"	; (tools/titlemenus.py)
+	if !MERGED	; (both engines in one ROM)
+	incsrc "src/include/dmlevels.inc"	; the deathmatch's level select
+	endif
 
 	if useTITLE != 0
 
@@ -382,14 +385,42 @@ TTLM210:
 	bcc TTLM250
 	lda.w #0
 TTLM250:
-	cmp.w TMenuItem	; (this port) the skull moves: its sound
-	beq TTLM260
+	cmp.w TMenuItem	; (this port) the skull moves (at an end of the level
+	beq TTLM260	;  select, LEFT/RIGHT, it stays): its sound
 	sta.w TMenuItem
 	ldy.w #itemup_eff
 	jsr.w TTLMenuSound
+	if !MERGED	; (both engines in one ROM)
+	jsr.w TTLLevelRedraw	; The level select: its line
+	endif
 TTLM260:
 	jmp.w TTLM100
 TTLM230:
+	if !MERGED	; (both engines in one ROM)
+	ldy.w TMenuNum	; The level select: LEFT/RIGHT 9 levels
+	cpy.w #5
+	bne TTLM235
+	bit.w #joyLEFT
+	beq TTLM232
+	lda.w TMenuItem
+	sec
+	sbc.w #9
+	bpl TTLM250
+	lda.w #0
+	bra TTLM250
+TTLM232:
+	bit.w #joyRIGHT
+	beq TTLM235
+	lda.w TMenuItem
+	clc
+	adc.w #9
+	cmp.w TMenuMax
+	bcc TTLM250
+	lda.w TMenuMax
+	dec a
+	bra TTLM250
+TTLM235:
+	endif
 	bit.w #(joyA|joySTART)	; ACCEPT
 	beq TTLM240
 	lda.w TMenuNum	; (this port) its sound (the slot menu: TTLMA3's)
@@ -414,6 +445,313 @@ TTLM245:
 	tax
 	jmp.w (TTLMBack,x)
 
+	if !MERGED	; (both engines in one ROM)
+;
+;	The menus: 0 New Game / Load Game, 6 New Game: Single Player /
+;	Multiplayer, 7 Multiplayer: Cooperative / Deathmatch, 1 the skill, 2 the
+;	episode (DOOM sets), 4 Deathmatch: No monsters / With monsters, 5 the level
+;	select (dmlevels.inc), 3 the Load Game slots.  The choices are kept in
+;	MenuGameMode; a multiplayer game is the split screen's (handover.asm).
+;
+TTLMAccept:
+	dw TTLMA0,TTLMA1,TTLMA2,TTLMA3,TTLMA4,TTLMA5,TTLMA6,TTLMA7
+TTLMBack:
+	dw TTLMB0,TTLMB1,TTLMB2,TTLMB3,TTLMB4,TTLMB5,TTLMB6,TTLMB7
+;
+;	>>>   TITLE MENU: NEW GAME / LOAD GAME   <<<
+;
+TTLMA0:
+	lda.w TMenuItem
+	bne TTLMA05
+	lda.w MenuGameMode	; NEW GAME: single player or multiplayer (as chosen last)
+	and.w #mpMULTI
+	beq TTLMA02
+	lda.w #1
+TTLMA02:
+	sta.w TMenuItem
+	lda.w #6
+	jsr.w TTLMenuShow
+	jmp.w TTLM100
+TTLMA05:
+	stz.w TMenuItem	; LOAD GAME: the slot menu
+	lda.w #3
+	jsr.w TTLMenuShow
+	jmp.w TTLM100
+TTLMB0:
+	jsr.w TTLMenuClose	; Back to the plain title
+	jsr.w TTLMenuRelease
+	sec
+	rts
+;
+;	>>>   NEW GAME: SINGLE PLAYER / MULTIPLAYER   <<<
+;
+TTLMA6:
+	lda.w TMenuItem
+	bne TTLMA65
+	stz.w MenuGameMode	; SINGLE PLAYER: the skill menu
+TTLMA61:
+	lda.w _SkillLevel
+	sta.w TMenuItem
+	lda.w #1
+	jsr.w TTLMenuShow
+	jmp.w TTLM100
+TTLMA65:
+	lda.w MenuGameMode	; MULTIPLAYER: co-op or deathmatch (as chosen last)
+	and.w #gmDM
+	sta.w TMenuItem
+	lda.w #7
+	jsr.w TTLMenuShow
+	jmp.w TTLM100
+TTLMB6:
+	stz.w TMenuItem	; Back: the title menu, New Game
+	lda.w #0
+	jsr.w TTLMenuShow
+	jmp.w TTLM100
+;
+;	>>>   MULTIPLAYER: COOPERATIVE / DEATHMATCH   <<<
+;
+TTLMA7:
+	lda.w TMenuItem
+	bne TTLMA75
+	lda.w #mpMULTI	; COOPERATIVE: the skill menu
+	sta.w MenuGameMode
+	bra TTLMA61
+TTLMA75:
+	lda.w MenuGameMode	; DEATHMATCH (monsters or not: as chosen last): the skill menu
+	and.w #gmMonsters
+	ora.w #(mpMULTI|gmDM)
+	sta.w MenuGameMode
+	bra TTLMA61
+TTLMB7:
+	lda.w #1	; Back: the New Game menu, Multiplayer
+	sta.w TMenuItem
+	lda.w #6
+	jsr.w TTLMenuShow
+	jmp.w TTLM100
+;
+;	>>>   SKILL MENU   <<<
+;
+TTLMA1:
+	lda.w TMenuItem	; The skill
+	sta.w _SkillLevel
+	phb
+	jsl.l CheckSumVars
+	plb
+	rep #$30		; mode 'AX!'
+	lda.w MenuGameMode	; Deathmatch: monsters or not
+	and.w #gmDM
+	beq TTLMA15
+	lda.w MenuGameMode
+	and.w #gmMonsters
+	lsr a
+	sta.w TMenuItem
+	lda.w #4
+	jsr.w TTLMenuShow
+	jmp.w TTLM100
+TTLMA15:
+	if !__tmep != 0
+	stz.w TMenuItem	; The episode menu
+	lda.w #2
+	jsr.w TTLMenuShow
+	jmp.w TTLM100
+	else
+	lda.w #0	; (DOOM II sets: MAP01)
+	jmp.w TTLMNewGame
+	endif
+TTLMB1:
+	lda.w MenuGameMode	; Back: the New Game menu (single player) or the
+	bne TTLMB15	;  Multiplayer menu
+	stz.w TMenuItem
+	lda.w #6
+	jsr.w TTLMenuShow
+	jmp.w TTLM100
+TTLMB15:
+	and.w #gmDM
+	sta.w TMenuItem
+	lda.w #7
+	jsr.w TTLMenuShow
+	jmp.w TTLM100
+;
+;	>>>   EPISODE MENU   <<<
+;
+TTLMA2:
+	lda.w TMenuItem	; Episode*9
+	asl a
+	asl a
+	asl a
+	clc
+	adc.w TMenuItem
+	jmp.w TTLMNewGame
+TTLMB2:
+	lda.w _SkillLevel	; Back: the skill menu
+	sta.w TMenuItem
+	lda.w #1
+	jsr.w TTLMenuShow
+	jmp.w TTLM100
+;
+;	>>>   LOAD GAME: THE SLOT MENU   <<<
+;
+TTLMA3:
+	lda.w TMenuItem	; Slot: level, inventory and skill (savegame.asm)
+	phb
+	jsl.l LoadGame
+	plb
+	rep #$30		; mode 'AX!'
+	bcc TTLMA35
+	ldy.w #noway_eff	; (this port) as the cartridge's wrong access code
+	jsr.w TTLMenuSound
+	jmp.w TTLM100	; Empty/damaged slot (or the split screen's): stay in the menu
+TTLMA35:
+	ldy.w #swtchn_eff	; (this port)
+	jsr.w TTLMenuSound
+	lda.w #1
+	sta.w TitleLoad
+	phb
+	jsl.l CheckSumVars
+	plb
+	rep #$30		; mode 'AX!'
+	jmp.w TTLMExit
+TTLMB3:
+	lda.w #1	; Back: the title menu, Load Game
+	sta.w TMenuItem
+	lda.w #0
+	jsr.w TTLMenuShow
+	jmp.w TTLM100
+;
+;	>>>   DEATHMATCH: NO MONSTERS / WITH MONSTERS   <<<
+;
+TTLMA4:
+	lda.w TMenuItem	; 0: gmDM, 1: gmDM+gmMonsters
+	asl a
+	ora.w #(mpMULTI|gmDM)
+	sta.w MenuGameMode
+	lda.w DMLevel	; The level select (the level chosen last)
+	cmp.w #RLDMLEVELS
+	bcc TTLMA42
+	lda.w #0
+TTLMA42:
+	sta.w TMenuItem
+	lda.w #5
+	jsr.w TTLMenuShow
+	jmp.w TTLM100
+TTLMB4:
+	bra TTLMB2	; Back: the skill menu
+;
+;	>>>   DEATHMATCH: THE LEVEL SELECT   <<<
+;
+;	(the levels the set has in the ROM: dmlevels.inc)
+TTLMA5:
+	lda.w TMenuItem	; The level
+	sta.w DMLevel
+	tax
+	lda.l RLDMLevelTable,x
+	and.w #$00FF
+	jmp.w TTLMNewGame
+TTLMB5:
+	lda.w TMenuItem	; Back: the deathmatch menu (the level kept)
+	sta.w DMLevel
+	lda.w MenuGameMode
+	and.w #gmMonsters
+	lsr a
+	sta.w TMenuItem
+	lda.w #4
+	jsr.w TTLMenuShow
+	jmp.w TTLM100
+;
+;	>>>   NEW GAME: .A = THE FIRST LEVEL   <<<
+;
+;	(the split screen's game: handover.asm)
+TTLMNewGame:
+	sta.w TitleLevel
+	if !SPLIT	; (split screen)
+	jmp.w TTLMExit	; (the split screen does not show the title, rage.asm)
+	else	; (one player)
+	lda.w MenuGameMode
+	and.w #mpMULTI
+	bne TTLMNG50
+	jmp.w TTLMExit
+TTLMNG50:
+	jsr.w TTLMenuClose	; The split screen's
+	lda.w MenuGameMode
+	ldx.w _SkillLevel
+	ldy.w TitleLevel
+	jml.l HandoverNewGame
+	endif
+;	The level line (TMenuItem's "E1M3 TOXIN REFINERY", slot font) into the
+;	map in DeCompBuffer; TTLLevelRedraw also sends that map row (VBlank).
+;
+	; mode 'AX'
+TTLLevelRedraw:
+	lda.w TMenuNum
+	cmp.w #5
+	bne TTLLR9
+	jsr.w TTLLevelLine
+	sep #$20		; mode 'a!'
+	wai
+	lda.b #$80	; (VBlank) the row to SC0
+	sta.w VMAINC
+	ldx.w #$7000+(!TITLEMENU_LEVELROW*32)
+	stx.w VMADDL
+	lda.b #%00000001	; A->B, 1-Add-Write2x
+	sta.w DMA1INC
+	lda.b #lo16(VMDATAL)
+	sta.w DMA1DEST
+	ldx.w #lo16(DeCompBuffer)+(!TITLEMENU_LEVELROW*32*2)
+	stx.w DMA1A1L
+	lda.b #bank(DeCompBuffer)
+	sta.w DMA1A1B
+	ldx.w #(32*2)
+	stx.w DMA1NUML
+	lda.b #%00000010
+	sta.w MDMAEN
+	rep #$30		; mode 'AX!'
+TTLLR9:
+	rts
+TTLLevelLine:
+	ldx.w TMenuItem
+	lda.l RLDMLevelTable,x	; The level
+	jsl.l LevelText	; SaveText
+	rep #$30		; mode 'AX!'
+	ldx.w #lo16(DeCompBuffer)+(((!TITLEMENU_LEVELROW*32)+!TITLEMENU_LEVELCOL)*2)
+	ldy.w #0
+	sty.w TMenuTmp	; (0: the text ended)
+TTLLL100:
+	lda.w TMenuTmp
+	bne TTLLL300
+	phx
+	tyx
+	lda.l SaveText,x
+	plx
+	and.w #$00FF
+	beq TTLLL200
+	sec
+	sbc.w #32
+	cmp.w #(91-32)
+	bcc TTLLL120
+	lda.w #0	; (space)
+TTLLL120:
+	phx
+	tax
+	lda.l _RLSlotFontTable,x
+	plx
+	and.w #$00FF
+	beq TTLLL300
+	clc
+	adc.w #!TITLEMENU_SLOT0
+	bra TTLLL400
+TTLLL200:
+	inc.w TMenuTmp
+TTLLL300:
+	lda.w #!TITLEMENU_BLANK
+TTLLL400:
+	sta.l 0+(bank(DeCompBuffer)<<16),x
+	inx
+	inx
+	iny
+	cpy.w #26
+	bcc TTLLL100
+	rts
+	else	; (the one-player engine alone)
 TTLMAccept:
 	dw TTLMA0,TTLMA1,TTLMA2,TTLMA3
 TTLMBack:
@@ -511,6 +849,7 @@ TTLMB3:
 	jsr.w TTLMenuShow
 	jmp.w TTLM100
 ;
+	endif
 TTLMExit:
 	jsr.w TTLMenuClose
 	clc
@@ -533,11 +872,11 @@ TTLMenuRelease:
 ;	The FX3 cartridge's title menus: swtchn when the menu opens and for accept
 ;	and back, itemup when the skull moves, noway for an access code it does
 ;	not take (here: a save slot that cannot be loaded).  The effects are in
-;	the common module, in sound RAM with the driver; a title song converted
-;	from a WAD keeps its tracks under their priority (tools/music/wad2music.py
-;	PRI_TITLE), so its notes do not cut them.  With Sounds off there are none.
-;	The pause menu has no sounds, on the cartridge either: the driver is
-;	faded out.  .Y = the effect.
+;	the common module, in sound RAM with the driver; the title's song keeps
+;	its tracks under their priority (tools/music/wad2music.py PRI_TITLE), so
+;	its notes do not cut them.  With Sounds off there are none.  The pause
+;	menu has no sounds, on the cartridge either: the driver is faded out.
+;	.Y = the effect.
 ;
 	; mode 'AX'
 TTLMenuSound:
@@ -770,6 +1109,14 @@ TTLMS300:
 	plb
 	rep #$30		; mode 'AX!'
 	lda.w TMenuNum	; The slot menu: its lines (rlmenus.asm, as the pause menu)
+	if !MERGED	; (both engines in one ROM) The level select: its line
+	cmp.w #5
+	bne TTLMS400
+	jsr.w TTLLevelLine
+	bra TTLMS500
+TTLMS400:
+	lda.w TMenuNum	; The slot menu: its lines (rlmenus.asm, as the pause menu)
+	endif
 	cmp.w #3
 	bne TTLMS500
 	assert bank(DeCompBuffer) == bank(MenuDeCompBuffer)
@@ -833,7 +1180,7 @@ TTLMenuSkull:
 	clc
 	adc.w TMenuTmp
 	tax
-	lda.l (bank(TTLMenus)<<16),x	; (the cursor tables are in this bank)
+	lda.l 0+(bank(TTLMenus)<<16),x	; (the cursor tables are in this bank)
 	sta.w TMenuTmp	; TMenuTmp = X, TMenuTmp+1 = Y
 	lda.w TMenuFrame	; Frame: tiles $F0/$F2 (animated as in rlmenus.asm)
 	lsr a
@@ -869,6 +1216,20 @@ TTLMenuData:
 	dl TitleMenu3Map	; Load Game slots (where the pause menu shows them:
 	dl TitleMenu3Def	;  20 pixels right, menu line 0 on screen line 55)
 	dw lo16(TTLMC3),SAVESLOTS,$03EC,$0000
+	if !MERGED	; (both engines in one ROM)
+	dl TitleMenu4Map	; Deathmatch: monsters or not
+	dl TitleMenu4Def
+	dw lo16(TTLMC4),2,0,$03FF
+	dl TitleMenu5Map	; Deathmatch: the level select
+	dl TitleMenu5Def
+	dw lo16(TTLMC5),RLDMLEVELS,0,$03FF
+	dl TitleMenu6Map	; New Game: Single Player / Multiplayer
+	dl TitleMenu6Def
+	dw lo16(TTLMC6),2,0,$03FF
+	dl TitleMenu7Map	; Multiplayer: Cooperative / Deathmatch
+	dl TitleMenu7Def
+	dw lo16(TTLMC7),2,0,$03FF
+	endif
 ;
 ;	Skull positions (y<<8)|x, as on the FX3 cartridge (Load Game: as its Enter Code;
 ;	the slots: as the pause menu's)
@@ -885,6 +1246,18 @@ TTLMC3:
 	dw (((3+(2*!__i))*8+52)<<8)|51
 	!__i #= !__i+1
 	endwhile
+	if !MERGED	; (both engines in one ROM)
+TTLMC4:
+	dw (107<<8)|36,(125<<8)|31
+TTLMC5:	; (the skull stays at the level line)
+	for i = 0..RLDMLEVELS
+	dw (((!TITLEMENU_LEVELROW*8)-3)<<8)|((!TITLEMENU_LEVELCOL*8)-20)
+	endfor
+TTLMC6:	; (tools/menus: the lines' left edge - 25)
+	dw (107<<8)|38,(125<<8)|51
+TTLMC7:
+	dw (107<<8)|44,(125<<8)|48
+	endif
 TTLByteF0:
 	db $F0
 TTLByte84:
@@ -997,8 +1370,7 @@ TitleSText:
 ;TTLTxt0A	dc.b	'E3 BETA'
 ;TTLTxt0A	dc.b	'PROTO'
 TTLTxt0A:	db "RELEASE"
-	TTLTxt0AL = 7
-	assert (TTLTxt0AL&$FFFFFF) == ((pc()-TTLTxt0A)&$FFFFFF), "cached constant TTLTxt0AL is stale (tools/fixup.py)"
+	%cached(TTLTxt0AL, pc()-TTLTxt0A)
 
 
 ;
@@ -1140,92 +1512,64 @@ CreditsSText:
 	dw -1
 
 CRDTxt0A:	db "Randy Linden"
-	CRDTxt0AL = 12
-	assert (CRDTxt0AL&$FFFFFF) == ((pc()-CRDTxt0A)&$FFFFFF), "cached constant CRDTxt0AL is stale (tools/fixup.py)"
+	%cached(CRDTxt0AL, pc()-CRDTxt0A)
 CRDTxt0B:	db "Jodi Harvey"
-	CRDTxt0BL = 11
-	assert (CRDTxt0BL&$FFFFFF) == ((pc()-CRDTxt0B)&$FFFFFF), "cached constant CRDTxt0BL is stale (tools/fixup.py)"
+	%cached(CRDTxt0BL, pc()-CRDTxt0B)
 CRDTxt0C:	db "George Metos"
-	CRDTxt0CL = 12
-	assert (CRDTxt0CL&$FFFFFF) == ((pc()-CRDTxt0C)&$FFFFFF), "cached constant CRDTxt0CL is stale (tools/fixup.py)"
+	%cached(CRDTxt0CL, pc()-CRDTxt0C)
 CRDTxt0D:	db "Ron Stagg"
-	CRDTxt0DL = 9
-	assert (CRDTxt0DL&$FFFFFF) == ((pc()-CRDTxt0D)&$FFFFFF), "cached constant CRDTxt0DL is stale (tools/fixup.py)"
+	%cached(CRDTxt0DL, pc()-CRDTxt0D)
 CRDTxt0E:	db "Kelly Zmak"
-	CRDTxt0EL = 10
-	assert (CRDTxt0EL&$FFFFFF) == ((pc()-CRDTxt0E)&$FFFFFF), "cached constant CRDTxt0EL is stale (tools/fixup.py)"
+	%cached(CRDTxt0EL, pc()-CRDTxt0E)
 CRDTxt0F:	db "Vince Bracken"
-	CRDTxt0FL = 13
-	assert (CRDTxt0FL&$FFFFFF) == ((pc()-CRDTxt0F)&$FFFFFF), "cached constant CRDTxt0FL is stale (tools/fixup.py)"
+	%cached(CRDTxt0FL, pc()-CRDTxt0F)
 CRDTxt0G:	db "Michael Hunter"
-	CRDTxt0GL = 14
-	assert (CRDTxt0GL&$FFFFFF) == ((pc()-CRDTxt0G)&$FFFFFF), "cached constant CRDTxt0GL is stale (tools/fixup.py)"
+	%cached(CRDTxt0GL, pc()-CRDTxt0G)
 CRDTxt0H:	db "Kevin Kralian"
-	CRDTxt0HL = 13
-	assert (CRDTxt0HL&$FFFFFF) == ((pc()-CRDTxt0H)&$FFFFFF), "cached constant CRDTxt0HL is stale (tools/fixup.py)"
+	%cached(CRDTxt0HL, pc()-CRDTxt0H)
 CRDTxt0I:	db "Bryan Jacobs"
-	CRDTxt0IL = 12
-	assert (CRDTxt0IL&$FFFFFF) == ((pc()-CRDTxt0I)&$FFFFFF), "cached constant CRDTxt0IL is stale (tools/fixup.py)"
+	%cached(CRDTxt0IL, pc()-CRDTxt0I)
 CRDTxt0J:	db "Virginia Sargent"
-	CRDTxt0JL = $10
-	assert (CRDTxt0JL&$FFFFFF) == ((pc()-CRDTxt0J)&$FFFFFF), "cached constant CRDTxt0JL is stale (tools/fixup.py)"
+	%cached(CRDTxt0JL, pc()-CRDTxt0J)
 CRDTxt0K:	db "Paul Webb"
-	CRDTxt0KL = 9
-	assert (CRDTxt0KL&$FFFFFF) == ((pc()-CRDTxt0K)&$FFFFFF), "cached constant CRDTxt0KL is stale (tools/fixup.py)"
+	%cached(CRDTxt0KL, pc()-CRDTxt0K)
 CRDTxt0L:	db "Bob Dayley"
-	CRDTxt0LL = 10
-	assert (CRDTxt0LL&$FFFFFF) == ((pc()-CRDTxt0L)&$FFFFFF), "cached constant CRDTxt0LL is stale (tools/fixup.py)"
+	%cached(CRDTxt0LL, pc()-CRDTxt0L)
 CRDTxt0M:	db "Gary Rowberry"
-	CRDTxt0ML = 13
-	assert (CRDTxt0ML&$FFFFFF) == ((pc()-CRDTxt0M)&$FFFFFF), "cached constant CRDTxt0ML is stale (tools/fixup.py)"
+	%cached(CRDTxt0ML, pc()-CRDTxt0M)
 CRDTxt0N:	db "Chris Olson"
-	CRDTxt0NL = 11
-	assert (CRDTxt0NL&$FFFFFF) == ((pc()-CRDTxt0N)&$FFFFFF), "cached constant CRDTxt0NL is stale (tools/fixup.py)"
+	%cached(CRDTxt0NL, pc()-CRDTxt0N)
 CRDTxt0O:	db "Chandler Holbrook"
-	CRDTxt0OL = $11
-	assert (CRDTxt0OL&$FFFFFF) == ((pc()-CRDTxt0O)&$FFFFFF), "cached constant CRDTxt0OL is stale (tools/fixup.py)"
+	%cached(CRDTxt0OL, pc()-CRDTxt0O)
 CRDTxt0P:	db "Garon Galloway"
-	CRDTxt0PL = 14
-	assert (CRDTxt0PL&$FFFFFF) == ((pc()-CRDTxt0P)&$FFFFFF), "cached constant CRDTxt0PL is stale (tools/fixup.py)"
+	%cached(CRDTxt0PL, pc()-CRDTxt0P)
 CRDTxt0Q:	db "Ben Nielson"
-	CRDTxt0QL = 11
-	assert (CRDTxt0QL&$FFFFFF) == ((pc()-CRDTxt0Q)&$FFFFFF), "cached constant CRDTxt0QL is stale (tools/fixup.py)"
+	%cached(CRDTxt0QL, pc()-CRDTxt0Q)
 CRDTxt0R:	db "John Coffey"
-	CRDTxt0RL = 11
-	assert (CRDTxt0RL&$FFFFFF) == ((pc()-CRDTxt0R)&$FFFFFF), "cached constant CRDTxt0RL is stale (tools/fixup.py)"
+	%cached(CRDTxt0RL, pc()-CRDTxt0R)
 CRDTxt0S:	db "John Morgan"
-	CRDTxt0SL = 11
-	assert (CRDTxt0SL&$FFFFFF) == ((pc()-CRDTxt0S)&$FFFFFF), "cached constant CRDTxt0SL is stale (tools/fixup.py)"
+	%cached(CRDTxt0SL, pc()-CRDTxt0S)
 
 CRDTxt1A:	db "_______________"
 
 CRDTxt2A:	db "Architect"
-	CRDTxt2AL = 9
-	assert (CRDTxt2AL&$FFFFFF) == ((pc()-CRDTxt2A)&$FFFFFF), "cached constant CRDTxt2AL is stale (tools/fixup.py)"
+	%cached(CRDTxt2AL, pc()-CRDTxt2A)
 CRDTxt2B:	db "Foremen"
-	CRDTxt2BL = 7
-	assert (CRDTxt2BL&$FFFFFF) == ((pc()-CRDTxt2B)&$FFFFFF), "cached constant CRDTxt2BL is stale (tools/fixup.py)"
+	%cached(CRDTxt2BL, pc()-CRDTxt2B)
 CRDTxt2C:	db "Carpenters"
-	CRDTxt2CL = 10
-	assert (CRDTxt2CL&$FFFFFF) == ((pc()-CRDTxt2C)&$FFFFFF), "cached constant CRDTxt2CL is stale (tools/fixup.py)"
+	%cached(CRDTxt2CL, pc()-CRDTxt2C)
 CRDTxt2D:	db "Electricians"
-	CRDTxt2DL = 12
-	assert (CRDTxt2DL&$FFFFFF) == ((pc()-CRDTxt2D)&$FFFFFF), "cached constant CRDTxt2DL is stale (tools/fixup.py)"
+	%cached(CRDTxt2DL, pc()-CRDTxt2D)
 CRDTxt2E:	db "Plumbing"
-	CRDTxt2EL = 8
-	assert (CRDTxt2EL&$FFFFFF) == ((pc()-CRDTxt2E)&$FFFFFF), "cached constant CRDTxt2EL is stale (tools/fixup.py)"
+	%cached(CRDTxt2EL, pc()-CRDTxt2E)
 CRDTxt2F:	db "Renovations"
-	CRDTxt2FL = 11
-	assert (CRDTxt2FL&$FFFFFF) == ((pc()-CRDTxt2F)&$FFFFFF), "cached constant CRDTxt2FL is stale (tools/fixup.py)"
+	%cached(CRDTxt2FL, pc()-CRDTxt2F)
 CRDTxt2G:	db "Masons"
-	CRDTxt2GL = 6
-	assert (CRDTxt2GL&$FFFFFF) == ((pc()-CRDTxt2G)&$FFFFFF), "cached constant CRDTxt2GL is stale (tools/fixup.py)"
+	%cached(CRDTxt2GL, pc()-CRDTxt2G)
 CRDTxt2H:	db "Doom Is My Life"
-	CRDTxt2HL = 15
-	assert (CRDTxt2HL&$FFFFFF) == ((pc()-CRDTxt2H)&$FFFFFF), "cached constant CRDTxt2HL is stale (tools/fixup.py)"
+	%cached(CRDTxt2HL, pc()-CRDTxt2H)
 CRDTxt2I:	db "Special Thanks"
-	CRDTxt2IL = 14
-	assert (CRDTxt2IL&$FFFFFF) == ((pc()-CRDTxt2I)&$FFFFFF), "cached constant CRDTxt2IL is stale (tools/fixup.py)"
+	%cached(CRDTxt2IL, pc()-CRDTxt2I)
 	db 'R'
 
 
@@ -1266,5 +1610,23 @@ TitleMenu2Map:
 	incbin "data/RLDATA/COMP/TitleMenu2.map0"
 TitleMenu3Map:
 	incbin "data/RLDATA/COMP/TitleMenu3.map0"
+	if !MERGED	; (both engines in one ROM)
+TitleMenu4Def:	; the deathmatch menu
+	incbin "data/RLDATA/COMP/TitleMenu4.def0"
+TitleMenu4Map:
+	incbin "data/RLDATA/COMP/TitleMenu4.map0"
+TitleMenu5Def:	; the deathmatch's level select
+	incbin "data/RLDATA/COMP/TitleMenu5.def0"
+TitleMenu5Map:
+	incbin "data/RLDATA/COMP/TitleMenu5.map0"
+TitleMenu6Def:	; New Game: Single Player / Multiplayer
+	incbin "data/RLDATA/COMP/TitleMenu6.def0"
+TitleMenu6Map:
+	incbin "data/RLDATA/COMP/TitleMenu6.map0"
+TitleMenu7Def:	; Multiplayer: Cooperative / Deathmatch
+	incbin "data/RLDATA/COMP/TitleMenu7.def0"
+TitleMenu7Map:
+	incbin "data/RLDATA/COMP/TitleMenu7.map0"
+	endif
 
 	endif

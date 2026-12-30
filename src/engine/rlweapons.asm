@@ -82,6 +82,11 @@ _RIWS400:
 	; dpr 0
 _RLUpdateWeapon:
 	rep #$30		; mode 'AX!'
+	if !FXWEAPON	; (split screen)
+	lda.w #(rlfWeaponOAM+rlfWeaponDEF)	; the GSU draws the weapons
+	tsb.b RLFlags	; into the views: no weapon sprites
+	rts
+	endif
 ;
 ;	>>>   HANDLE WEAPON TYPE CHANGE   <<<
 ;
@@ -206,6 +211,9 @@ WeaponNumFramesTable:
 ;	* * * * * * *       LIST OF IMAGES FOR EACH FRAME IN EACH WEAPON       * * * * * * *
 ;
 WeaponFrameListsTable:
+	if !FXWEAPON	; (split screen)
+	%cached(_WeaponFrameListsTable, ((snestopc(realbase())&$00FFFFFF)+$400000))	; its GSU ROM address (ROM offset + $400000)
+	endif
 	dw (WeaponFrameListFist-WeaponFrameLists)	; Fist
 	dw (WeaponFrameListPistol-WeaponFrameLists)	; Pistol
 	dw (WeaponFrameListShotGun-WeaponFrameLists)	; ShotGun
@@ -222,6 +230,9 @@ WeaponFrameListsTable:
 ;	* * * * * * *       LIST OF IMAGES FOR EACH FRAME IN EACH WEAPON       * * * * * * *
 ;
 WeaponFrameLists:
+	if !FXWEAPON	; (split screen)
+	%cached(_WeaponFrameLists, ((snestopc(realbase())&$00FFFFFF)+$400000))	; its GSU ROM address
+	endif
 WeaponFrameListFist:
 	dw 0,-1	; PUNGA0
 	dw 4,-1	; PUNGB0
@@ -278,8 +289,7 @@ WeaponFrameListSuperShotGun:	; (tools/wad2cut.py)
 ;
 WeaponTypeBitsTable:
 ;	(GSU ROM address of this table: ROM offset + $400000)
-	_WeaponTypeBitsTable = $5C1114
-	assert (_WeaponTypeBitsTable&$FFFFFF) == ((((snestopc(realbase())&$00FFFFFF)+$400000))&$FFFFFF), "cached constant _WeaponTypeBitsTable is stale (tools/fixup.py)"
+	%cached(_WeaponTypeBitsTable, ((snestopc(realbase())&$00FFFFFF)+$400000))
 	dw wtbFist	; Fist
 	dw wtbPistol	; Pistol
 	dw wtbShotGun	; ShotGun
@@ -683,8 +693,7 @@ _RBWDD2240:
 	tax
 	lda.l _WDMGCode-2,x	; DMA Routine
 ;
-	_WeaponDEFGDMABase = $7F0000
-	assert (_WeaponDEFGDMABase&$FFFFFF) == (((bank(_WeaponDEFGDMAData)<<16))&$FFFFFF), "cached constant _WeaponDEFGDMABase is stale (tools/fixup.py)"
+	%cached(_WeaponDEFGDMABase, (bank(_WeaponDEFGDMAData)<<16))
 ;
 	sta.w _WeaponDEFGDMABase,y	; Return Address
 	ldx.b _CDOfst	; Get CharData Index

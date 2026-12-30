@@ -49,7 +49,7 @@
 	!rVObj0 = !rScaleF	; Pointer to NEW VisibleObject
 
 
-	%align_pad(11, 16, (_BOL9000-_BOL2000)&$0F)	; align 16,(_BOL9000-_BOL2000)&$0f
+	%align_pad(16, (_BOL9000-_BOL2000)&$0F)	; align 16,(_BOL9000-_BOL2000)&$0f
 ;
 ;	* * * * * * *       FINISHED PROCESSING OBJECTS       * * * * * * *
 ;
@@ -86,7 +86,7 @@ _RLBuildVObjList1:
 ;
 	iwt !rVSec,#lo16(_RLVSectors)	; Start of VisibleSectorList
 ;
-	iwt r0,#lo16(_RLVObjList)	; End of VisibleObjectList
+	lm r0,(VObjPool&$FFFF)	; End of VisibleObjectList (this port: the view's pool)
 	sms (VObjListEnd&$FFFF),r0
 
 
@@ -262,6 +262,25 @@ _BOL4000:
 ;
 ;	>>>   GET RLOBJECT IMAGE NUMBER   <<<
 ;
+	if !TWOPLAYERS	; (split screen)
+	if !PLAYERSPR
+	ibt r0,#rloType	; A player?  Its pose and rotation
+	add !rObj
+	ldb (r0)
+	dec r0
+	bpl ._img
+	nop
+	sm (PIR11&$FFFF),r11
+	move r0,!rObj
+	link #4
+	iwt r15,#lo16(_RLPlayerImage)
+	nop
+	lm r11,(PIR11&$FFFF)
+	bra _BOL4500
+	nop
+._img:
+	endif
+	endif
 	ibt r0,#rloImage	; Yes!  Get RLObject Image#
 ;	with	r0
 	add !rObj

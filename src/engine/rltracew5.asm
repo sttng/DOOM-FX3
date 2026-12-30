@@ -41,7 +41,7 @@
 	!rWall = r13	; Pointer to WallData
 
 
-	%align_pad(7, 16, (_TRW5S9000-_TRW5S2200)&$0F)	; align 16,(_TRW5S9000-_TRW5S2200)&$0f
+	%align_pad(16, (_TRW5S9000-_TRW5S2200)&$0F)	; align 16,(_TRW5S9000-_TRW5S2200)&$0f
 ;
 ;	* * * * * * *       COMPLETED CALCULATING WALL TEXTURES       * * * * * * *
 ;

@@ -284,6 +284,13 @@ SCR1650:
 ;	failed past 255 kills or items)
 ;
 	rep #$30		; mode 'AX!'
+	if !TWOPLAYERS	; (split screen)
+	lda.w _GameMode	; Deathmatch: the frags instead
+	beq SCR1700
+	jsr.w ScoreDM
+	jmp.w SCR1800
+SCR1700:
+	endif
 	lda.l EMTOTALKILLS
 	tax
 	lda.l NumKills
@@ -305,6 +312,7 @@ SCR1650:
 	ldx.w #(14*4)
 	ldy.w #(104<<8)+189
 	jsr.w ScoreOAMNum
+SCR1800:
 ;
 	jsr.w ScoreOAMXFer
 	jsl.l FadeScreenOn
@@ -818,6 +826,79 @@ ScoreOAMXFer:
 	rep #$30		; mode 'AX!'
 	rts
 
+	if !TWOPLAYERS	; (split screen)
+
+;
+;	* * * * * * *       DEATHMATCH: THE FRAGS (SPLIT SCREEN)       * * * * * * *
+;
+;	KILLS / ITEMS / SECRET and their % go; "PLAYER 1 FRAGS" and "PLAYER 2
+;	FRAGS" in the text font (loaded after the labels' characters, palette 7
+;	colour 11 red) with each player's frags.  The screen is still off.  mode 'AX'.
+;
+	SDMFONT = $6560	; the text font's VRAM (after ScoreDef's 84 characters)
+	SDMTILE = ((SDMFONT-$6000)/16)-32	; map tile of ASCII 0
+	; mode 'AX'
+ScoreDM:
+	sep #$20		; mode 'a!'
+	ldx.w #lo16(ScoreDMXFer)
+	lda.b #bank(ScoreDMXFer)
+	jsl.l XFer
+	sep #$20		; mode 'a!' (XFer returns in 'A')
+	lda.b #$80	; VRAM: +1 word after the high byte
+	sta.w VMAINC
+	rep #$30		; mode 'AX!'
+	lda.w #%000000000011111	; Palette 7 colour 11: red
+	sta.w RGBData+((112+11)*2)
+	lda.w #$7800+(8*32)	; Map rows 8-14: blank
+	sta.w VMADDL
+	ldx.w #(7*32)
+	lda.w #$3C00
+._b:
+	sta.w VMDATAL
+	dex
+	bne ._b
+	lda.w #$7800+(8*32)+5
+	ldx.w #lo16(ScoreDMText1)
+	jsr.w ScoreDMLine
+	lda.w #$7800+(10*32)+5
+	ldx.w #lo16(ScoreDMText2)
+	jsr.w ScoreDMLine
+	lda.w FragsX+0
+	ldx.w #(8*4)
+	ldy.w #(64<<8)+189
+	jsr.w ScoreOAMNum
+	lda.w FragsX+2
+	ldx.w #(11*4)
+	ldy.w #(80<<8)+189
+	jmp.w ScoreOAMNum
+;
+;	Text at .X (this bank, 0-terminated) into the map at VRAM .A.  mode 'AX'.
+;
+ScoreDMLine:
+	sta.w VMADDL
+._c:
+	lda.l (bank(ScoreDMText1)<<16),x
+	and.w #$00FF
+	beq ._e
+	clc
+	adc.w #(SDMTILE|$3C00)
+	sta.w VMDATAL
+	inx
+	bra ._c
+._e:
+	rts
+ScoreDMText1:
+	db "PLAYER 1 FRAGS",0
+ScoreDMText2:
+	db "PLAYER 2 FRAGS",0
+	assert bank(ScoreDMText1) == bank(ScoreDMLine), "ScoreDMLine: the texts in its bank"
+ScoreDMXFer:
+	dw xftVRAM16	; Transfer TextFontDef to SDMFONT
+	dd TextFontDef
+	dd SDMFONT
+	dw 0,0,0
+	dw xftEND
+	endif
 
 ;
 ;	* * * * * * *       SCORE COMMON TRANSFER LISTS       * * * * * * *
