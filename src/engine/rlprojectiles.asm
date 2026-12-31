@@ -10,6 +10,7 @@
 	incsrc "src/include/rage.inc"
 	incsrc "src/include/rle.inc"
 	incsrc "src/include/gsumac.inc"
+	incsrc "src/include/gibs.inc"
 	incsrc "src/include/rlobjects.inc"
 	incsrc "src/include/rlenemies.inc"
 
@@ -201,6 +202,20 @@ _RLPM6000:
 	nop
 	sm (DmgSrc&$FFFF),r0
 	move r1,r4
+	endif
+	if !RLGIBS != 0
+	ibt r0,#(rloX+2)	; (this port) A gib's push: from the projectile
+;	with	r0
+	add !rObj
+;	to	r0
+	ldw (r0)
+	sm (PushX&$FFFF),r0
+	ibt r0,#(rloY+2)
+;	with	r0
+	add !rObj
+;	to	r0
+	ldw (r0)
+	sm (PushY&$FFFF),r0
 	endif
 	ibt r4,#rlmodAttackFarDamage	; Damage Multiplier/Range
 	link #4
