@@ -131,18 +131,37 @@ _RLInitPPU:
 	stz.w BG1HOFS
 	sta.w BG2HOFS
 	stz.w BG2HOFS
-	lda.b #((hi16(vmMAP1)&$FC)+%10)	; SC1
+	lda.b #(hi16(vmMAP1)&$FC)	; SC1 (32 x 32; the split screen shows its rows 30-31 under player 1's bar)
 	sta.w BG1SC
-	lda.b #((hi16(vmMAP2)&$FC)+%10)	; SC2
+	lda.b #(hi16(vmMAP2)&$FC)	; SC2 (BG1's first map's 32 x 32: its rows after the views')
 	sta.w BG2SC
-	lda.b #lo16((((vmMAP1&$0FC0)-(vmMAP1&$0C00))/4)-((224-RLPixY)/2))
+;	A map's first row is the views' first: at the picture's top (split screen:
+;	below player 1's bar)
+	!__v1 #= 0-((224-RLPixY)/2)-select(!HUDBARS,RLHudCharY*8,0)
+	lda.b #lo16(!__v1)
 	sta.w BG1VOFS
-	lda.b #hi16((((vmMAP1&$0FC0)-(vmMAP1&$0C00))/4)-((224-RLPixY)/2))
+	lda.b #hi16(!__v1)
 	sta.w BG1VOFS
-	lda.b #lo16((((vmMAP2&$0FC0)-(vmMAP2&$0C00))/4)-((224-RLPixY)/2))
+	if !TWOVIEWS	; (split screen)
+	lda.b #RLBG2VOFSTop	; (the upper half's, as the bottom IRQ sets it; the middle IRQ sets the lower half's)
 	sta.w BG2VOFS
-;	lda	#>( (((vmMAP2&$0fc0)-(vmMAP2&$0c00)) / 4) - ((224-RLPixY)/2) )
 	stz.w BG2VOFS
+	else	; (one player)
+	lda.b #lo16(!__v1)	; (the status bar's rows after the view's)
+	sta.w BG2VOFS
+	stz.w BG2VOFS
+	endif
+	if !TWOVIEWS == 0	; (one player)
+;	Mode 4, at the status bar (rlirq.asm), reads a row of BG3's map as offsets
+;	of BG2's columns: BG1's first map's first row, character numbers without
+;	attributes, so none
+	lda.b #(hi16(vmMAP1)&$FC)
+	sta.w BG3SC
+	stz.w BG3HOFS
+	stz.w BG3HOFS
+	stz.w BG3VOFS
+	stz.w BG3VOFS
+	endif
 ;
 	ldx.w #(((256-1-((256-RLPixX)/2))<<8)+((256-RLPixX)/2))	; Set Window Masks
 	stx.w WH0
@@ -163,8 +182,13 @@ _RLInitPPU:
 	lda.b #%01000001	; Enable 1/2 Addition on BG1
 	sta.w CGADSUB
 	lda.b #$13	; BG1+BG2+OBJ
-	sta.w TM
 	sta.w TMW	; BG1+BG2+OBJ Window
+	if !TWOVIEWS	; (split screen)
+	lda.b #RLTMBoth	; Both layers in the upper half (then the middle and the bar IRQ)
+	else	; (one player)
+	lda.b #RLTMView	; BG1+OBJ on the view's lines (the status bar's: the middle IRQ)
+	endif
+	sta.w TM
 	lda.b #$10	; OBJ
 	sta.w TS
 	sta.w TSW	; OBJ Window
@@ -188,51 +212,29 @@ _RLInitVRAMMaps:
 ;
 ;	>>>   BUILD STATUS BAR MAP (BG2)   <<<
 ;
-;	Split screen: rows 0-1 player 1's bar, 2-19 clear (over the views),
-;	20-21 player 2's bar; a bar is the status bar picture's top two rows
-;	(the digits and keys are OAMs).  One player: rows 0-17 clear, 18-21
-;	the bar.
-;
-	rep #$30		; mode 'AX!'
-	lda.w #((vmCHR2B-vmCHR2)/(32/2))+$2000	; BG2 View Overlay
-	ldx.w #((RLCharY*32)-1)*2
-_RLIVM140:
-	sta.l DeCompBuffer,x
-	dex
-	dex
-	bpl _RLIVM140
-	if !HUDBARS	; (split screen)
-	ldx.w #0	; Player 1's bar (the picture's rows 2-3: the
-	lda.w #((vmSTATDEF-vmCHR2)/(32/2))+$2000+(2*RLStatCharX)	;  lines shown 4 lower)
-	jsr.w _RLIVMHud
-	endif
-	ldx.w #((RLCharY-RLHudCharY)*32*2)	; The bar at the bottom (split screen: player 2's)
-	lda.w #((vmSTATDEF-vmCHR2)/(32/2))+$2000	; Force Priority of StatusBar BG2
-	jsr.w _RLIVMHud
-;
-;	>>>   TRANSFER STATUS BAR MAP TO VRAM   <<<
+;	BG2's rows (rlstatus.asm RLStatusBarMap) follow the views' in BG1's first
+;	map's 32 x 32: one player the status bar's 4; split screen a bar's 2,
+;	which BG2's scroll puts on both players' lines, and the empty rows around
+;	them.  BG1's maps are the views' rows (rle.inc's VRAM map, rlirq.asm).
 ;
 	sep #$20		; mode 'a!'
 	lda.b #%00000001	; A->B, Abs., Auto Inc,2-Add-WriteLH
 	sta.w DMA0INC
 	lda.b #lo16(VMDATAL)	; VMDATA
 	sta.w DMA0DEST
-	lda.b #bank(DeCompBuffer)
+	lda.b #bank(RLStatusBarMap)
 	sta.w DMA0A1B
-	rep #$20		; mode 'A!'
-	lda.w #lo16(DeCompBuffer)
+	rep #$30		; mode 'AX!'
+	lda.w #lo16(RLStatusBarMap)
 	sta.w DMA0A1L
-	lda.w #vmMAP2
+	lda.w #vmSTATMAP
 	sta.w VMADDL
-	lda.w #(RLCharY*32*2)
+	lda.w #(RLStatMapRows*32*2)
 	sta.w DMA0NUML
 	lda.w #(0<<8)+1
 	sta.w MDMAEN
 ;
-;	>>>   BG1: NOTHING UNDER THE BAR(S)   <<<
-;
-	rep #$30		; mode 'AX!'
-	lda.w #$524C	; BG1 Status Overlay
+	lda.w #0	; BG1: character 0 past the views' columns (outside the window)
 	ldx.w #((2*RLCharY*32)-1)*2	; (both maps)
 _RLIVM180:
 	sta.l RLVMap0,x
@@ -269,6 +271,8 @@ _RLIVM400:
 ;	View 0's map at vmMAP1, view 1's at vmMAP1B: the flip only sets BG1SC
 ;	(rlirq.asm _RIBStream).
 ;
+	RLVMapBytes = (RLViewsCharY*32*2)	; A map in VRAM: the views' rows
+	assert RLVMapBytes <= (RLVMap1-RLVMap0), "a view map in VRAM is more than its buffer"
 	sep #$20		; mode 'a!'
 	lda.b #bank(RLVMap0)
 	sta.w DMA0A1B
@@ -277,7 +281,7 @@ _RLIVM400:
 	sta.w DMA0A1L
 	lda.w #vmMAP1
 	sta.w VMADDL
-	lda.w #(RLVMap1-RLVMap0)
+	lda.w #RLVMapBytes
 	sta.w DMA0NUML
 	lda.w #(0<<8)+1
 	sta.w MDMAEN
@@ -285,7 +289,7 @@ _RLIVM400:
 	sta.w DMA0A1L
 	lda.w #vmMAP1B
 	sta.w VMADDL
-	lda.w #(RLVMap1-RLVMap0)
+	lda.w #RLVMapBytes
 	sta.w DMA0NUML
 	lda.w #(0<<8)+1
 	sta.w MDMAEN
@@ -296,7 +300,7 @@ _RLIVM400:
 ;
 ;	.X = Offset within RLVMap0 (RLVMap1 follows it)
 ;	.A = Starting Character#
-;	One part: 9 columns of RLViewCharY characters.
+;	One part: a third's RLCharX/3 columns of RLViewCharY characters.
 ;
 	; mode 'AX'
 	; dbr ?
@@ -317,48 +321,22 @@ _RLBVMP200:
 	rts
 
 ;
-;	A status bar: RLHudCharY rows of the status bar picture from its
-;	character .A into DeCompBuffer at .X (mode 'AX').
-;
-_RLIVMHud:
-	ldy.w #RLHudCharY
-	sty.b Temp
-._r:
-	ldy.w #RLStatCharX-1	; #Characters
-._c:
-	sta.l DeCompBuffer,x
-	inc a
-	inx
-	inx
-	dey
-	bpl ._c
-	tay
-	txa
-	clc
-	adc.w #(32-RLStatCharX)*2
-	tax
-	tya
-	dec.b Temp
-	bne ._r
-	rts
-
-;
 ;	Each map's parts: map offset, first character.  Character sets
 ;	(8bpp characters) A, B, C, D, E: !sc characters each.
 ;
-	!pc #= (RLCharX/3)*RLViewCharY	; Characters in a part (split screen: a half-third, 81; one player: a third, 162)
+	!pc #= (RLCharX/3)*RLViewCharY	; Characters in a part (split screen: a half-third, 90; one player: a third, 180)
 	!m1 = (RLVMap1-RLVMap0)
 	if !TWOVIEWS	; (split screen)
 ;
-;	Each view is 9 rows: view 1 in map rows 2-10, view 2 in
-;	rows 11-19.  The GSU draws six half-thirds a frame (view 1's A, B, C,
+;	Each view is 9 rows: view 1 in map rows 0-8, view 2 in
+;	rows 9-17.  The GSU draws six half-thirds a frame (view 1's A, B, C,
 ;	then view 2's), and the upload sends them two at a time, in that order,
 ;	to one character set each: [1A 1B] [1C 2A] [2B 2C].  The last pair goes
 ;	to the set both maps share (C), so the flip stays as it was.
 ;
-	!sc #= 2*!pc	; Characters in a set (162)
-	!v1 #= RLHudCharY*32*2	; (view 1: map row 2, below player 1's bar)
-	!v2 #= !v1+(RLViewCharY*32*2)	; View 2: map row 11
+	!sc #= 2*!pc	; Characters in a set (180)
+	!v1 #= 0	; View 1: map row 0
+	!v2 #= !v1+(RLViewCharY*32*2)	; View 2: map row 9
 _RLVMapParts:
 	dw !v1+(0*(RLCharX/3)*2),(0*!sc)+(0*!pc)	; Map 0: view 1 A (set A)
 	dw !v1+(1*(RLCharX/3)*2),(0*!sc)+(1*!pc)	; view 1 B (set A)
@@ -378,7 +356,7 @@ _RLVMapPartsE:
 ;	The view is 18 rows: map rows 0-17, a third to a set: map 0 A, B, C,
 ;	map 1 D, E and the set both maps share (C).
 ;
-	!sc #= !pc	; Characters in a set (162)
+	!sc #= !pc	; Characters in a set (180)
 _RLVMapParts:
 	dw 0*(RLCharX/3)*2,0*!sc	; Map 0: A
 	dw 1*(RLCharX/3)*2,1*!sc	; B

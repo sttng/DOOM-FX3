@@ -51,17 +51,20 @@ _RLInitIRQ:
 ;
 ;	* * * * * * *       MIDDLE IRQ (THIS PORT)       * * * * * * *
 ;
-;	In the horizontal blank after RLVIntMid's line: split screen, between
-;	the views, the tint of player 2's half (COLDATA, red/green/blue, added
-;	to BG1/BG2; player 1's: the bottom IRQ); one player, above the status
-;	bar, no OBJ on the sub screen (the weapon's lower sprites, behind the
-;	status bar's BG2, would blend into its tint; the top IRQ puts it back
-;	for the translucent weapon).  The IRQ comes a line ahead (RLVIntMidQ: a
-;	late IRQ still makes it) and WAIs for that line's end; then the bottom
-;	IRQ.  An IRQ from a line above RLVIntMidQ to 2 lines above the
-;	bottom IRQ's is this one (maybe late: an IRQ handler or a third's copy
-;	ran into its line; else the top IRQ would never come), any other a GSU
-;	IRQ.  Either way the GSU's IRQ code runs after it.
+;	In the horizontal blank after RLVIntMid's line.  Split screen, between
+;	the views: the tint of player 2's half (COLDATA, red/green/blue, added
+;	to BG1/BG2; player 1's: the bottom IRQ), BG1+OBJ for view 2 and BG2's
+;	scroll of the lower half (in the menus the scroll only).  One player,
+;	above the status bar: mode 4 and BG2+OBJ, its labels' colour as the
+;	backdrop, and no OBJ on the sub screen (the weapon's lower sprites,
+;	behind the status bar's BG2, would blend into its tint; the top IRQ puts
+;	it back for the translucent weapon).  The IRQ comes a line ahead
+;	(RLVIntMidQ: a late IRQ still makes it) and WAIs for that line's end;
+;	then the bottom IRQ (split screen: the bar IRQ).  An IRQ from a line
+;	above RLVIntMidQ to 2 lines above the bottom IRQ's is this one (maybe
+;	late: an IRQ handler or a third's copy ran into its line; else the top
+;	IRQ would never come), any other a GSU IRQ.  Either way the GSU's IRQ
+;	code runs after it.
 ;
 	; dbr ?
 	; dpr 0
@@ -100,13 +103,23 @@ _RLIRQMid:
 	phy
 	sep #$10		; mode 'x!'
 	lda.b #RLVIntMid	; WAI for the end of the next line (the IRQ comes a line
-	sta.w VTIMEL	;  ahead; X/Y hold the green/blue: the 3 writes land in
-	lda.b #RLHIntM	;  its horizontal blank)
+	sta.w VTIMEL	;  ahead; A, X and Y hold the first values: the writes
+	lda.b #RLHIntM	;  land in its horizontal blank)
 	sta.w HTIMEL
 	lda.w sfxSFR+1	; Clear GSU Flag (its IRQ code runs below anyway)
 	lda.w _TIMEUP	; Clear IRQ Flag
-	ldx.w TintsX+select(!TWOPLAYERS,4,1)	; Player 2's (red, green, blue; one
-	ldy.w TintsX+select(!TWOPLAYERS,5,2)	;  player: the same)
+	if !TWOVIEWS	; (split screen)
+	lda.b IRQTPhase	; The menus: only BG2's scroll (their HDMA has the
+	cmp.b #(4*2)	;  layers, their code the tint)
+	bne ._mg
+	jmp.w ._mv
+._mg:
+	ldx.w TintsX+select(!TWOPLAYERS,4,1)	; Player 2's (red, green, blue)
+	ldy.w TintsX+select(!TWOPLAYERS,5,2)
+	else	; (one player)
+	ldx.b #$04	; The status bar's lines: mode 4 (BG2 4 colours), BG2+OBJ,
+	ldy.b #lo16(RLStatBackdrop)	;  the backdrop its labels' colour
+	endif
 	lda.w _SLHV	; Latch Raster Position
 	lda.w _STAT78	; (reset the OPHCT/OPVCT flip-flops)
 	lda.w _OPVCT
@@ -122,20 +135,151 @@ _RLIRQMid:
 	cmp.b #(RLHIntM-16)
 	bcs ._l
 ._w:
+	if !TWOVIEWS	; (split screen)
 	lda.w TintsX+select(!TWOPLAYERS,3,0)
+	else	; (one player)
+	lda.b #RLTMStat
+	endif
 	wai
-	nop	; (the blank starts at H 278; the writes then at H 289-304, MesenCE)
+	nop	; (the blank starts at H 278; the first write lands at H 289, one player 285: MesenCE)
+	nop
+	nop
+	if !TWOVIEWS	; (split screen; one player: 6 writes, a NOP earlier)
+	nop
+	endif
+	bra ._s
+._l:
+	if !TWOVIEWS	; (split screen)
+	lda.w TintsX+select(!TWOPLAYERS,3,0)
+	else	; (one player)
+	lda.b #RLTMStat
+	endif
+._s:
+	if !TWOVIEWS	; (split screen)
+	sta.w COLDATA
+	stx.w COLDATA
+	sty.w COLDATA
+	lda.b #RLTMView	; View 2's lines: BG1+OBJ (the bar IRQ: player 2's bar)
+	sta.w TM
+	stz.w TS
+._mv:
+	lda.b #RLBG2VOFSBottom	; BG2's scroll of the lower half: the bar's rows on
+	sta.w BG2VOFS	;  player 2's lines (the layer is not shown before)
+	stz.w BG2VOFS
+	else	; (one player; the tint is the bottom IRQ's)
+	sta.w TM
+	stx.w BGMODE
+	stz.w TS
+	stz.w CGADD	; CGRAM 0
+	sty.w CGDATA
+	lda.b #hi16(RLStatBackdrop)
+	sta.w CGDATA
+	endif
+	rep #$30		; mode 'AX!'
+	if !TWOVIEWS	; (split screen)
+	lda.w #RLVIntBar2Q	; The bar IRQ next
+	sta.w VTIMEL
+	lda.w #RLHIntL
+	sta.w HTIMEL
+	lda.w #lo16(_RLIRQBar2)
+	sta.w GSUIRQRAM+1
+	else	; (one player)
+	lda.w #RLVIntBottomQ	; The bottom IRQ next
+	sta.w VTIMEL
+	lda.w #RLHIntL
+	sta.w HTIMEL
+	lda.w #lo16(_RLIRQBottom)
+	sta.w GSUIRQRAM+1
+	endif
+	bit.w _TIMEUP	; Clear IRQ Flag
+	jsr.w _RLGSUStart	; A GSU start that waited for this IRQ, before the sounds
+	rep #$30		; mode 'AX!' (the phase code may leave 'a'/'x')
+	jsr.w _RLIRQUpdateTSounds	; Turbo sound effects (the blocks that end before
+				;  the next IRQ; the top IRQ sends too)
+	jmp.w _RLIRQGSU
+	assert RLVIntTop+9 < RLVIntMidQ-1 && RLVIntTopQ > 1 && RLVIntMidQ+9 < RLVIntBottomQ-1, "_RLIRQMid: the IRQ lines' windows overlap"
+
+	if !TWOVIEWS	; (split screen)
+;
+;	* * * * * * *       BAR IRQ (SPLIT SCREEN)       * * * * * * *
+;
+;	In the lower half of the picture BG1 (the views) is shown on view 2's
+;	lines and BG2 (a status bar) on player 2's bar's: the layers' maps share
+;	a 32 x 32 (rle.inc's VRAM map).  The middle IRQ sets BG1+OBJ; this IRQ, in
+;	the horizontal blank after RLVIntBar2's line (view 2's last), BG2+OBJ, a
+;	line ahead with a WAI as the middle one.  The bottom IRQ, in the blank:
+;	both layers for the upper half, and BG2's scroll there.  An IRQ from a
+;	line above RLVIntBar2Q to 2 lines above the bottom IRQ's is this one
+;	(maybe late), any other a GSU IRQ.
+;
+	; dbr ?
+	; dpr 0
+_RLIRQBar2:
+	sep #$20		; mode 'a!'
+	pha
+	lda.l _SLHV	; Latch Raster Position
+	lda.l _STAT78	; Update H/V Counters
+	lda.l _OPVCT	; Get Low 8Bits VPos
+	cmp.b #(RLVIntBar2Q-1)
+	bcc ._g
+	cmp.b #(RLVIntBottomQ-1)
+	bcc ._m
+._g:
+	xba	; (GSU)
+	pha
+	phb
+	lda.b #$00
+	pha
+	plb
+	; dbr $00
+	rep #$30		; mode 'AX!'
+	phx
+	phy
+	jmp.w _RLIRQGSU
+._m:
+	xba
+	pha
+	phb
+	lda.b #$00
+	pha
+	plb
+	; dbr $00
+	rep #$10		; mode 'X!'
+	phx
+	phy
+	sep #$10		; mode 'x!'
+	lda.b #RLVIntBar2	; WAI for the end of the next line (the IRQ comes a line
+	sta.w VTIMEL	;  ahead: the write lands in its horizontal blank)
+	lda.b #RLHIntM
+	sta.w HTIMEL
+	lda.w sfxSFR+1	; Clear GSU Flag (its IRQ code runs below anyway)
+	lda.w _TIMEUP	; Clear IRQ Flag
+	lda.w _SLHV	; Latch Raster Position
+	lda.w _STAT78	; (reset the OPHCT/OPVCT flip-flops)
+	lda.w _OPVCT
+	cmp.b #RLVIntBar2
+	bcc ._w	; (a line early)
+	bne ._l	; Past the line: no WAI
+	lda.w _OPHCT	; H (9 bits)
+	pha
+	lda.w _OPHCT
+	lsr a
+	pla
+	bcs ._l
+	cmp.b #(RLHIntM-16)
+	bcs ._l
+._w:
+	lda.b #RLTMStat
+	wai
+	nop	; (the blank starts at H 278; the write then at H 289, as the middle IRQ's)
 	nop
 	nop
 	nop
 	bra ._s
 ._l:
-	lda.w TintsX+select(!TWOPLAYERS,3,0)
+	lda.b #RLTMStat
 ._s:
-	sta.w COLDATA
-	stx.w COLDATA
-	sty.w COLDATA
-	stz.w TS
+	sta.w TM
 	rep #$30		; mode 'AX!'
 	lda.w #RLVIntBottomQ	; The bottom IRQ next
 	sta.w VTIMEL
@@ -144,10 +288,9 @@ _RLIRQMid:
 	lda.w #lo16(_RLIRQBottom)
 	sta.w GSUIRQRAM+1
 	bit.w _TIMEUP	; Clear IRQ Flag
-	jsr.w _RLIRQUpdateTSounds	; Turbo sound effects (the blocks that end before
-				;  the bottom IRQ; the top IRQ sends too)
 	jmp.w _RLIRQGSU
-	assert RLVIntTop+9 < RLVIntMidQ-1 && RLVIntTopQ > 1 && RLVIntMidQ+9 < RLVIntBottomQ-1, "_RLIRQMid: the IRQ lines' windows overlap"
+	assert RLVIntMid+9 < RLVIntBar2Q-1 && RLVIntBar2+9 < RLVIntBottomQ-1, "the bar IRQ: the IRQ lines' windows overlap"
+	endif
 
 ;
 ;	* * * * * * *       REALITY_ENGINE IRQ AT BOTTOM OF SCREEN       * * * * * * *
@@ -214,6 +357,25 @@ _RIB1000L:
 	lda.b #$80	; Disable Display
 _RIB1000S:
 	sta.l INIDISP
+	if !TWOVIEWS	; (split screen)
+	lda.b #RLTMBoth	; The upper half: both layers, BG2's scroll there
+	sta.l TM	;  (the middle IRQ and the bar IRQ go on)
+	lda.b #RLBG2VOFSTop
+	sta.l BG2VOFS
+	lda.b #0
+	sta.l BG2VOFS
+	else	; (one player)
+	lda.b #$03	; The view's lines: mode 3, BG1+OBJ (the status
+	sta.l BGMODE	;  bar's: the middle IRQ)
+	lda.b #RLTMView
+	sta.l TM
+	lda.b #0	; CGRAM 0: the palette's own entry again
+	sta.l CGADD
+	lda.b #lo16(RLViewBackdrop)
+	sta.l CGDATA
+	lda.b #hi16(RLViewBackdrop)
+	sta.l CGDATA
+	endif
 	lda.b IRQTPhase	; (this port) The tint (split screen: player 1's half), set
 	cmp.b #(4*2)	;  here in the blank, before the status bar (split
 	beq ._bm	;  screen: player 1's) however late the top IRQ
@@ -279,7 +441,7 @@ _RIBMenus:
 	stx.w DMA7NUML
 	sty.w MDMAEN
 	clc	; Transfer SECOND Strip
-	adc.w #(8*4*32)
+	adc.w #(RLStatArmsN*4*32)
 	sta.w DMA7A1L
 	stx.w DMA7NUML
 	sty.w MDMAEN
@@ -379,10 +541,10 @@ _RIBS700:
 	and.w #$0004
 	sep #$20		; mode 'a!'
 	beq _RIBS720
-	lda.b #((hi16(vmMAP1B)&$FC)+%10)	; View 1: the second map
+	lda.b #(hi16(vmMAP1B)&$FC)	; View 1: the second map (32 x 32, as rlinit.asm)
 	bra _RIBS740
 _RIBS720:
-	lda.b #((hi16(vmMAP1)&$FC)+%10)	; View 0
+	lda.b #(hi16(vmMAP1)&$FC)	; View 0
 _RIBS740:
 	sta.w BG1SC
 	rep #$20		; mode 'A!'
@@ -611,7 +773,7 @@ RLStatArmsDefAddr:
 	!fn #= !fn+1
 	endfor
 	if !RLDOOM2MONSTERS != 0
-	dw lo16(RLStatArmsDefRAM+(2*4*32))	; Super Shotgun (DOOM II): same as the Shotgun
+	dw lo16(RLStatArmsDefRAM+(8*4*32))	; Super Shotgun (DOOM II): the ninth picture (tools/hudarms.py)
 	endif
 
 
@@ -711,7 +873,7 @@ _RIBArms:
 	sty.w DMA7NUML
 	stx.w MDMAEN
 	clc	; Transfer SECOND Strip
-	adc.w #(8*4*32)
+	adc.w #(RLStatArmsN*4*32)
 	sta.w DMA7A1L
 	sty.w DMA7NUML
 	stx.w MDMAEN
@@ -1078,8 +1240,8 @@ _RIT1000S:
 	lda.b IRQTPhase	; The tint: added to the view and the status bar
 	cmp.b #(4*2)	;  (BG2) (not in the menus: their COLDATA,
 	beq ._tm	;  CGADSUB); COLDATA: the bottom IRQ.  Here, after
-	lda.b #%01000011	;  the display is on: the value only changes
-	bra ._tt	;  when a menu opens or closes
+	lda.b #select(!TWOVIEWS,%01000011,%01100011)	;  the display is on: the value only changes
+	bra ._tt	;  when a menu opens or closes (one player: the backdrop too, the status bar's labels)
 ._tm:
 	lda.b #%01000001	; (BG1, as rlinit.asm)
 ._tt:
@@ -1125,24 +1287,12 @@ _RIT2000:
 	rep #$30		; mode 'AX!'
 	phx
 	phy
-	lda.b IRQTPhase	; In the game: the middle IRQ next
-	cmp.w #(4*2)
-	beq ._b
-	lda.w #RLVIntMidQ
+	lda.w #RLVIntMidQ	; The middle IRQ next (in the menus too: the status bar's layers, the split screen's scroll)
 	sta.w VTIMEL
 	lda.w #RLHIntL	; (then WAI for RLHIntM on RLVIntMid: its writes in the blank)
 	sta.w HTIMEL
 	lda.w #lo16(_RLIRQMid)
 	sta.w GSUIRQRAM+1
-	bra ._c
-._b:
-	lda.w #RLVIntBottomQ	; Initialize Interrupt Timer
-	sta.w VTIMEL
-	lda.w #RLHIntL	; Left Horizontal Interrupt
-	sta.w HTIMEL
-	lda.w #lo16(_RLIRQBottom)	; Set up Bottom IRQ
-	sta.w GSUIRQRAM+1
-._c:
 	bit.w _TIMEUP	; Clear IRQ Flag
 ;	cli					; Release Interrupts for GSU
 ;
@@ -1275,10 +1425,46 @@ _RLGSUStart:
 _RIG100:
 	lda.w GSUIRQRAM+1	; (this port) Not in the last lines before the top
 	cmp.w #lo16(_RLIRQTop)	;  IRQ (a phase's PostCode and start take over a line:
-	bne _RIG200	;  the bottom IRQ's tail held the top IRQ up, the
+	bne ._n	;  the bottom IRQ's tail held the top IRQ up, the
 	jsr.w _RLLinesLeft	;  screen's first lines black); the top IRQ starts it
 	cmp.w #GSUStartLines
 	bcs _RIG200
+	rts
+;
+;	... nor before another IRQ: the middle one and the split screen's bar
+;	one change the layers shown; held up, they would leave lines of the
+;	wrong layer.  That IRQ starts the GSU.
+;
+._n:
+	ldx.w #RLVIntMidQ
+	cmp.w #lo16(_RLIRQMid)
+	beq ._q
+	ldx.w #RLVIntBottomQ
+	if !TWOVIEWS	; (split screen)
+	cmp.w #lo16(_RLIRQBottom)
+	beq ._q
+	ldx.w #RLVIntBar2Q
+	endif
+._q:
+	phx
+	sep #$20		; mode 'a!'
+	lda.l _SLHV	; Latch Raster Position
+	lda.l _STAT78	; (reset the OPVCT flip-flop)
+	lda.l _OPVCT
+	xba
+	lda.l _OPVCT
+	and.b #1
+	xba
+	rep #$20		; mode 'A!'
+	eor.w #$FFFF	; The IRQ's line - this line
+	sec
+	adc.b 1,s
+	plx
+	cmp.w #$8000	; (past its line: that IRQ is waiting)
+	bcs ._d
+	cmp.w #GSUStartLines
+	bcs _RIG200
+._d:
 	rts
 	; mode 'AX'
 _RIG200:
@@ -1415,18 +1601,27 @@ _RLCopyThird:
 	lda.w GSUIRQRAM+1	; The bottom IRQ done (the top one next)?
 	cmp.w #lo16(_RLIRQTop)
 	beq .copy
-	bra .no
+	rts
 .display:
 	pha
 	lda.w GSUIRQRAM+1	; The top IRQ done (the bottom one next)?
 	cmp.w #lo16(_RLIRQTop)
 	beq .dno
 	cmp.w #lo16(_RLIRQMid)	; The middle one next: the strip
-	bne .dcopy	;  ending before its line
+	bne .dbar	;  ending before its line
 	pla
 	cmp.w #(RLVIntMidQ-TQStripLines-TQCopyMargin)
 	bcc .dcopy2
 	rts
+.dbar:
+	if !TWOVIEWS	; (split screen: the bar IRQ)
+	cmp.w #lo16(_RLIRQBar2)
+	bne .dcopy
+	pla
+	cmp.w #(RLVIntBar2Q-TQStripLines-TQCopyMargin)
+	bcc .dcopy2
+	rts
+	endif
 .dno:
 	pla
 	rts
@@ -1470,7 +1665,7 @@ _RLCopyThird:
 	sta.w RQBytes
 	inc.w TQStrip
 	lda.w TQStrip
-	cmp.w #9
+	cmp.w #(RLCharX/3)	; (a third's columns)
 	bcs ._1
 	jmp.w .strip
 ._1:
@@ -1486,10 +1681,10 @@ _RLCopyThird:
 	TQStripBytes = RLViewCharY*64	; A strip: one column of a third, RLViewCharY characters (split screen: a view's, 9)
 	if !TWOVIEWS	; (split screen)
 	TQPartBytes = (RLCharX/3)*TQStripBytes	; What the GSU draws at a time: a half-third
-	TQThirdBytes = 2*TQPartBytes	; An upload third: two half-thirds, one character set (10368 bytes)
+	TQThirdBytes = 2*TQPartBytes	; An upload third: two half-thirds, one character set (11520 bytes)
 	TQRingStrips = 48
 	else	; (one player)
-	TQThirdBytes = (RLCharX/3)*TQStripBytes	; A third: 9 strips (10368 bytes)
+	TQThirdBytes = (RLCharX/3)*TQStripBytes	; A third: 10 strips (11520 bytes)
 	TQRingStrips = 24
 	endif
 	TQRingBytes = TQRingStrips*TQStripBytes

@@ -51,6 +51,7 @@
 ;	* * * * * * *       BUILD AREA/SEGMENT LIST FROM BSP NODES       * * * * * * *
 ;
 	RLAreaSegLimit = $FE00	; end of the AreaSegList (this port: an area is added only when it fits)
+	assert lo16(_RLAreaSegList)+4096 <= RLAreaSegLimit, "MaxRLVSegs (rle.inc) leaves the AreaSegList less than 4 KB (it starts after the longest visible segment list, rlram7.asm)"
 	if not(defined("RLAREACHUNK"))
 	!RLAREACHUNK = 1024
 	endif
@@ -120,6 +121,20 @@ _RBNSight:
 	ibt r0,#bank(SightRayTable)	; Bank of SightRayTable
 	romb
 	lms r0,(ViewAngle&$FFFF)	; Get ViewAngle
+;	(this port) The table's left sightline is 46.5 degrees left of the view's middle, 1.5
+;	degrees outside a view of 216 pixels, which ends at 45.  240 pixels end at 48: what lies
+;	between would be left out of the list and never drawn.  The left sightline is read
+;	RLSightLeft entries on, which is the same line turned left; the assert keeps it as far
+;	outside the view as at 216 pixels.  (The right sightline is at 64.6 degrees and needs
+;	nothing.)
+	math round off	; (doom.asm has integer math on: the arc tangent needs fractions)
+	assert RLSightLeft >= ((arctan((RLViewPixX/2)/RLFocalX)*1024/(2*3.14159265358979323846))-128.001), "the left sightline is nearer the view's left edge than at 216 pixels"
+	math round on
+	if RLSightLeft != 0
+	iwt r1,#(RLSightLeft*64)
+;	with	r0
+	add r1
+	endif
 	lsr
 	lsr
 	lsr
@@ -144,6 +159,22 @@ _RBNSight:
 ;	from	r0
 	to !rSightLeftY
 	getbh
+	if RLSightLeft != 0
+	lms r0,(ViewAngle&$FFFF)	; The right sightline: of the ViewAngle itself
+	lsr
+	lsr
+	lsr
+	lsr
+	lsr
+	lsr
+	add r0
+	add r0
+	add r0
+	iwt r1,#lo16(SightRayTable+4-1)
+	from r1
+	to r14
+	add r0
+	endif
 	inc r14
 	getb	; Get RightDeltaX
 	inc r14

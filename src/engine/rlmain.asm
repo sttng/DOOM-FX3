@@ -349,9 +349,18 @@ _RLPollGSU:
 	sbc.w #(RLVIntMidQ-RLVIntTopQ)	; the middle IRQ
 	cmp.w #(PollIRQLines+1)
 	bcc .run
+	if !TWOVIEWS	; (split screen)
+	sbc.w #(RLVIntBar2Q-RLVIntMidQ)	; the bar IRQ
+	cmp.w #(PollIRQLines+1)
+	bcc .run
+	sbc.w #(RLVIntBottomQ-RLVIntBar2Q)	; the bottom IRQ
+	cmp.w #(PollIRQLines+1)
+	bcc .run
+	else	; (one player)
 	sbc.w #(RLVIntBottomQ-RLVIntMidQ)	; the bottom IRQ
 	cmp.w #(PollIRQLines+1)
 	bcc .run
+	endif
 	sei
 	phx
 	phy

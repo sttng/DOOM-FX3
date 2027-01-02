@@ -637,10 +637,11 @@ _RLGSUChrDef:	;ds.b	(RLCharX/3*20*64)			 ; Draw ChrDef
 ;
 ;	* * * * * * *       RAM7 UNUSED CHARDEF MEMORY       * * * * * * *
 ;
-;	The FX draws a third of the view into 9 columns of 20 characters.  The
-;	view is 18 rows, so rows 18-19 of each column are free: RAM7C1-7 (this
-;	port: the same variables at the same addresses in both engines; column 0
-;	is the split screen's).  A view of the split screen is 9 rows: its rows
+;	The FX draws a third of the view into 10 columns of 20 characters.  The
+;	view is 18 rows, so rows 18-19 of each column are free: RAM7C1-7 in
+;	columns 1-7 (this port: the same variables at the same addresses in both
+;	engines; column 0 is the split screen's), nothing in column 8, and RAM7D
+;	starts in column 9's.  A view of the split screen is 9 rows: its rows
 ;	9-17 are free too, for what only the split screen has (RAM7S0, RAM7S4,
 ;	RAM7S7).  tools/sections.json places the sections there.
 ;
@@ -760,7 +761,7 @@ RAM7C5Start:
 	assert RAM7C5Start == _RLGSUChrDef+(5*20*64)+(RLViewsCharY*64), "RAM7C5 is not at its column's screen buffer hole"
 _RLEnemyAttacks:	%ds(((MaxRLAttackEnemies+1))*4)	; Attacking Enemies
 _RLEnemyAttacksE:
-AMLevelText:	%ds((((RLCharX+3+1)/2))*2)	; Overlay ASCII Text
+AMLevelText:	%ds(((((RLBufCharX*3)+3+1)/2))*2)	; Overlay ASCII Text (for the widest view, in both engines)
 RAM7C5End:
 	assert RAM7C5End-RAM7C5Start <= RAM7CnSIZE, "RAM7C5 overflows its screen buffer hole"
 
@@ -788,6 +789,10 @@ RAM7C7End:
 ;
 	%section(RAM7D)
 RAM7DStart:
+;	RAM7D starts after the last column's rows that are shown, in its unused
+;	ones (tools/sections.json; tools/wad2rl.py reads the sector data's address
+;	from there for the vertex base).
+	assert RAM7DStart == _RLGSUChrDef+((RLBufCharX-1)*RLGSUCharY*64)+(RLViewsCharY*64), "RAM7D does not start at the end of the screen buffer (tools/sections.json RAM7D, then tools/wad2rl.py finalize for the level data)"
 ;
 ;	>>>   THE FOLLOWING BLOCKS ARE ORDER/SIZE SPECIFIC !!!   <<<
 ;
@@ -811,7 +816,17 @@ _RLMObjectsE:
 _RLObjects:	%ds((MaxRLFObjects*rloSize0))	; Fixed Objects
 _RLObjectsE:
 ;
+;	(this port) The lines' generation counts lie in the rotated vertexes' memory.  The
+;	counts are the game logic's (moving, use, radius damage, the enemies' line
+;	of sight), the rotated vertexes the renderer's, which marks them all "not
+;	rotated" before it uses them (_RLBuildSegList1); a frame is the logic, then
+;	the rendering.  The counts' high bytes are cleared at the start of each frame
+;	(rlmisc.asm _RLMisc500): the renderer has left vertexes there.
+;
+_RLLineRLCounts:	;ds.b	(MaxRLLines*2)			; RLEngine Count
+	assert MaxRLLines*2 <= MaxRLVertexes*4, "the lines' counts do not fit the rotated vertexes' memory"
 _RLVertexes:	%ds(MaxRLVertexes*4)	; Rotated Vertexes
+	assert (_RLLineRLCounts&1) == 0, "the lines' counts are words at an even address (rlmove.asm: the pointer's bit 0 selects the RAM bank)"
 	assert (_RLVertexes&$FFFF) == !RLVERTEXBASE, "_RLVertexes moved: rebuild the level data (tools/fx3_convert_levels.py --vbase / tools/wad2rl.py finalize)"
 	assert (_RLVertexes&$FFFF) == ((_RLSectorData&$FFFF)+MaxRLSectors*rlsdSize+MaxRLMObjects*rloSize+MaxRLFObjects*rloSize0), "tools compute the vertex base as sectors + objects"
 
@@ -834,7 +849,7 @@ _RLSBA2:	%ds(8)	; Copy of SingleBitArray (bit masks) just before the AREA bits
 _RLAreaVisBits:	%ds(MaxRLVisAreas/8)	; AREA a is in a sector visible from the player's sector (bit a)
 ;
 _RLLineFlags:	%ds(MaxRLLines)	; Line Flags
-_RLLineRLCounts:	%ds(MaxRLLines*2)	; RLEngine Count
+_RLLineFlagsE:
 ;
 _RLPlatTasks:	%ds((MaxRLMPlats*rlptSize))	; Platform Task Data
 ;
@@ -845,33 +860,12 @@ _RLMObjs:	%ds(((MaxRLMObjects+1))*2)	; Movable Objects
 RAM7DEnd:
 
 ;
-;	>>>   RLENGINE RAM OVERLAY 1   <<<
+;	>>>   WHAT THE VIEW'S PASSES LIST, BELOW THE VISIBLE SEGMENTS   <<<
 ;
-	base RAM7DEnd
-	; load RAM7DEnd
-_RLTargetList:	;ds.b	((MaxRLVObjs+1)*6)		; Player TargetList
-
-;
-;	>>>   RLENGINE RAM OVERLAY 1   <<<
-;
-	base RAM7DEnd
-	; load RAM7DEnd
-_RLMoveLines:	;ds.b	((MaxRLMoveLines+1)*rlmlSize)	; Movement Lines Data
-
-;
-;	>>>   RLENGINE RAM OVERLAY 1   <<<
-;
-	base RAM7DEnd
-	; load RAM7DEnd
-_RLBSPStack:	; Stack for BSP (line-of-sight walks: enemies, radius damage; the render walk uses _RLRenderBSPStack, rlbsp.asm)
-
-;
-;	>>>   RLENGINE RAM OVERLAY 1   <<<
-;
-	base RAM7DEnd
-	; load RAM7DEnd
-_RLVSegList:	%ds((MaxRLVSegs*rlvSize))	; Visible Segment List
-_RLVSegListE:
+;	(this port) The visible segment list is the last of these: the plot data starts
+;	where the list of this view ends (VSegListEnd), not after the longest list
+;	there can be.  A view with few segments has more room for plot data, and
+;	MaxRLVSegs takes no room from it.
 ;
 ;	(this port) The visible sectors list: not in a 128-byte screen buffer hole
 ;	(63 sectors, original): views of large PC maps (E4M8) see more.  It lives
@@ -908,18 +902,15 @@ RAM7DEnd2:
 
 
 ;
-;	>>>   RLENGINE RAM OVERLAY 2   <<<
+;	>>>   RLENGINE RAM OVERLAY 2 (the segment passes)   <<<
 ;
 	base RAM7DEnd2
 	; load RAM7DEnd2
 _RLClipZoneList:	%ds((MaxRLClipZones*rlczSize))	; ClipZone List
-	%cachedds(RAM7Pad, 1, ((pc()-$708000)>>31)*($708000-pc()))
-	; PAD TO $8000!
-_RLAreaSegList:	;ds.b	((MaxRLVAreas*rlasSize)+(MaxRLSegs*rluSize)) ; Area/Segment List
-_RLAreaSegListE:
+_RLClipZoneListE:
 
 ;
-;	>>>   RLENGINE RAM OVERLAY 2   <<<
+;	>>>   RLENGINE RAM OVERLAY 2 (the objects, the trace and the draw)   <<<
 ;
 	base RAM7DEnd2
 	; load RAM7DEnd2
@@ -940,23 +931,71 @@ _RLClipRange:	; X Clipping Range
 			;ds.w	(RLViewPixX/3/2)
 	endif
 _RLFloorStart:	%ds((RLViewPixY+2))	; Y Drawing Starts
+_RLFloorStartE:
+;
+;	The visible segments start at the same address in both engines, after the
+;	longest lists (28 visible objects, a WallPlot entry for each column of a
+;	third of the widest view, a FloorStart byte for each of the one-player
+;	view's 144 lines).
+;
+	assert MaxRLVObjs <= 28 && RLViewPixY <= RLViewsPixY && (RLViewPixX/3) <= (RLBufCharX*8)
+	%ds(((28-MaxRLVObjs)*rlqSize)+(RLViewsPixY-RLViewPixY)+(((RLBufCharX*8)-(RLViewPixX/3))*select(useHIGHDETAIL,2,1)))
+RAM7DEnd3:
+	assert _RLClipZoneListE <= RAM7DEnd3, "the ClipZone list is longer than what shares its memory"
+	assert (RAM7DEnd3&1) == 0, "the visible segments and the plot data after them are read as words: an even address"
 
 ;
-;	From here to _RLPlotDataEnd (this port): the WallPlots growing up while the
-;	PreWallPlots grow down from the ClipZones (trace walls), then the ObjPlots,
-;	then the Floors/Ceilings (trace floors: from the ObjPlot end, while the
-;	ClipZones are still read), then the FloorPlots.
-;	(No fixed floor array: DOOM II MAP14/MAP15 views need the room.)
+;	>>>   THE VISIBLE SEGMENTS   <<<
 ;
 _RLFloors:	; (only for the DEBUGSCR sizes: the Floors/Ceilings start after the ObjPlots)
-_RLWalls:	; Wall PlotData
+_RLVSegList:	%ds((MaxRLVSegs*rlvSize))	; Visible Segment List
+_RLVSegListE:
+
+;
+;	>>>   RLENGINE RAM OVERLAY 1 (the game logic; the visible segments are built after it)   <<<
+;
+	base RAM7DEnd3
+	; load RAM7DEnd3
+_RLTargetList:	;ds.b	((MaxRLVObjs+1)*6)		; Player TargetList
+
+;
+;	>>>   RLENGINE RAM OVERLAY 1   <<<
+;
+	base RAM7DEnd3
+	; load RAM7DEnd3
+_RLMoveLines:	;ds.b	((MaxRLMoveLines+1)*rlmlSize)	; Movement Lines Data
+
+;
+;	>>>   RLENGINE RAM OVERLAY 1   <<<
+;
+	base RAM7DEnd3
+	; load RAM7DEnd3
+_RLBSPStack:	; Stack for BSP (line-of-sight walks: enemies, radius damage; the render walk uses _RLRenderBSPStack, rlbsp.asm)
+
+;
+;	>>>   RLENGINE RAM OVERLAY 3 (the segment passes): AFTER THE LONGEST VISIBLE SEGMENT LIST   <<<
+;
+	base _RLVSegListE
+	; load _RLVSegListE
+	%cachedds(RAM7Pad, 1, ((pc()-$708000)>>31)*($708000-pc()))
+	; PAD TO $8000!
+_RLAreaSegList:	;ds.b	((MaxRLVAreas*rlasSize)+(MaxRLSegs*rluSize)) ; Area/Segment List
+_RLAreaSegListE:
+
+;
+;	From VSegListEnd to _RLPlotDataEnd (this port): the WallPlots growing up
+;	while the PreWallPlots grow down from the ClipZones (trace walls), then the
+;	ObjPlots, then the Floors/Ceilings (trace floors: from the ObjPlot end,
+;	while the ClipZones are still read), then the FloorPlots.
+;	(No fixed floor array: DOOM II MAP14/MAP15 views need the room.)
+;
 ;
 ;	Wall band buffer (draw walls): 4 strips x RLViewPixY bytes, one byte per
 ;	low-detail strip pixel.  (This port: in bank $71 since the walls' colour
 ;	maps were copied there (RAMWALLCMAPS): the wall pixel loops read the
 ;	colour from RAM instead of switching the ROM bank twice a pixel.)  The
-;	plot data above _RLWalls ends below _RLPlotDataEnd (checked by
-;	_RLDrawWalls, never reached in any level, and _RLAddFloorPlot).
+;	plot data ends below _RLPlotDataEnd (checked by _RLDrawWalls and
+;	_RLAddFloorPlot).
 	_RLPlotDataEnd = $70FFF0	; (16 bytes left: the 16-bit pointers never wrap)
 	_RLBandBuffer = RAMIMAGEEND	; (this port: in bank $71, between the level RAM image and the walls' colour maps;
 				;  the same address in both engines: the split screen uses half of it)

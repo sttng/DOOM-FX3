@@ -40,11 +40,9 @@ _RLMenus:
 ;
 ;	>>>   MENU SKULLS DATA   <<<
 ;
-	rep #$20		; mode 'A!'
-	ldx.w #lo16(RLMenuSkullsDef)	; Menu Skulls Data
-	lda.w #(bank(MenuDeCompBuffer)<<8)|bank(RLMenuSkullsDef)
-	ldy.w #lo16(MenuDeCompBuffer)
-	jsl.l DeCompress
+;	The skull's characters go to VRAM a frame at a time, from the ROM
+;	(_RLMenuSkull2)
+;
 	jsr.w _RLMenuWaitVBlank	; Wait for VBlank
 ;
 ;	>>>   WAIT UNTIL *ALL* TURBOSOUNDS FINISHED!   <<<
@@ -73,20 +71,30 @@ _RLM200:
 	; mode 'a'
 	endif
 ;
-;	>>>   TRANSFER MENU SKULLS DATA   <<<
+;	>>>   THE MENUS' COLDATA; THE STATUS BAR'S ROWS INTO THE MENUS' MAP   <<<
 ;
 	lda.b #$E8
 	sta.w COLDATA
-	lda.b #bank(MenuDeCompBuffer)
+;
+;	BG2 shows the menus from a map of their own (rlmenus.inc): the status
+;	bar's rows into it, after the menu's.  BG2 goes to it when the first
+;	menu's map is there (_RLMenus2).
+;
+	lda.b #bank(RLStatusBarRows)
 	sta.w DMA0A1B
-	ldx.w #lo16(MenuDeCompBuffer)
+	ldx.w #lo16(RLStatusBarRows)
 	stx.w DMA0A1L
-	ldx.w #$7F80
-	stx.w VMADDL
-	ldx.w #(8*32)
+	rep #$20		; mode 'A!'
+	lda.w #(RLMenuBufCharY*32)
+	jsr.w _RLMenuMapAddr
+	sta.w VMADDL
+	sep #$20		; mode 'a!'
+	ldx.w #(RLHudCharY*32*2)
 	stx.w DMA0NUML
 	lda.b #1
 	sta.w MDMAEN
+	lda.b #bank(MenuDeCompBuffer)	; (the menus' transfers are from there)
+	sta.w DMA0A1B
 ;
 ;	>>>   DISPLAY MAIN MENU   <<<
 ;
@@ -130,6 +138,20 @@ _RLM1300:
 	stx.w DMA6A1L
 	lda.b #bank(_RLMenuHDMATM)
 	sta.w DMA6A1B
+;
+;	BG2HOFS: a menu's map is 216 pixels wide; over the views' lines it is
+;	scrolled into the middle of the picture (channel 3: two bytes to one
+;	register; _RLInitDMA sets it up again for the engine when the menus end).
+;	Split screen: BG2VOFS with it (two bytes to each of the two registers):
+;	the scroll of player 1's bar, then the views' and player 2's.
+	lda.b #select(!HUDBARS,%00000011,%00000010)
+	sta.w DMA3INC
+	lda.b #lo16(BG2HOFS)
+	sta.w DMA3DEST
+	ldx.w #lo16(_RLMenuHDMAHOFS)
+	stx.w DMA3A1L
+	lda.b #bank(_RLMenuHDMAHOFS)
+	sta.w DMA3A1B
 ;
 	rep #$20		; mode 'A!'
 	lda.w #(MaxViewScanLines<<8)	; Remove MenuSkull
@@ -218,13 +240,21 @@ _RLM1660:
 	; mode 'a'
 	ldx.w #lo16(MenuDeCompBuffer)
 	stx.w DMA0A1L
-	ldx.w #vmMENUMAP
+	ldx.w #vmMENUMAPAB+(RLMenuMapRow0*32)	; (in the character sets not shown: rlmenus.inc)
+	ldy.w #(hi16(vmMENUMAPAB)&$FC)
+	lda.w ViewB
+	beq ._mab
+	ldx.w #vmMENUMAPDE+(RLMenuMapRow0*32)
+	ldy.w #(hi16(vmMENUMAPDE)&$FC)
+._mab:
 	stx.w VMADDL
 	ldx.w #(RLMenuBufCharY*32*2)
 	stx.w DMA0NUML
 	lda.b #1
 	sta.w MDMAEN
-	lda.b #%01100000	; Enable HDMAs
+	tya	; BG2 to the menus' map (over the views the layer is not shown
+	sta.w BG2SC	;  while a menu changes, or its rows are the new menu's)
+	lda.b #%01101000	; Enable HDMAs (channels 3, 5, 6)
 	sta.w HDMAEN_S
 	sta.w HDMAEN
 ;
@@ -262,6 +292,9 @@ _RLM1720:
 ;	>>>   DISPLAY MENU!   <<<
 ;
 _RLM1800:
+	if !HUDBARS	; (split screen)
+	jsr.w _RLMenuTMSplit	; The menu's TM table for the split screen's lines
+	endif
 	jsr.w _RLMenuWaitVBlank	; Wait for VBlank
 	; mode 'a'
 	ldx.w #lo16(MenuHDMATM)
@@ -462,35 +495,29 @@ _RLM9100:
 	jsl.l CheckSumVars	; ReCalculate VARS CheckSum
 	jsl.l RestoreVars	; Set VARS
 ;
-;	>>>   REBUILD STATUS BAR OVERLAY   <<<
-;
-	lda.w #((vmCHR2B-vmCHR2)/(32/2))+$2000	; BG2 View Overlay
-	ldx.w #((RLMenuBufCharY*32)-1)*2
-_RLM9200:
-	sta.l MenuDeCompBuffer,x
-	dex
-	dex
-	bpl _RLM9200
+;	>>>   BG2 BACK TO THE GAME'S MAP   <<<
 ;
 	lda.w #(MaxViewScanLines<<8)	; Remove MenuSkull
 	jsr.w _RLMenuSkull2
 	sep #$20		; mode 'a!'
 	stz.w HDMAEN_S	; Disable HDMAs
 	stz.w HDMAEN	; Stop Active HDMAs before GDMA!
-	ldx.w #lo16(MenuDeCompBuffer)
-	ldy.w #vmMENUMAP
 	lda.b #$E0
 	sta.w COLDATA
-	lda.b #$13
+	lda.b #select(!TWOVIEWS,RLTMBoth,RLTMView)	; (as the bottom IRQ leaves it)
 	sta.w TM
 	lda.b #(((vmCHR2>>12)<<4)|(vmCHR1>>12))
 	sta.w BG12NBA
-	stx.w DMA0A1L
-	sty.w VMADDL
-	ldx.w #(RLMenuBufCharY*32*2)
-	stx.w DMA0NUML
-	lda.b #1
-	sta.w MDMAEN
+	lda.b #(hi16(vmMAP2)&$FC)	; (rlinit.asm)
+	sta.w BG2SC
+	lda.b #lo16((RLPixX-256)/2)
+	sta.w BG2HOFS
+	stz.w BG2HOFS
+	if !TWOVIEWS	; (split screen: the upper half's, as the bottom IRQ leaves it)
+	lda.b #RLBG2VOFSTop
+	sta.w BG2VOFS
+	stz.w BG2VOFS
+	endif
 	jsr.w _RLMenuWaitVBlank	; Wait for VBlank
 	; mode 'a'
 ;
@@ -498,6 +525,76 @@ _RLM9200:
 ;
 	jml.l _RLInitDMA	; ReInitialize GDMA Channels
 
+
+;
+	if !HUDBARS	; (split screen)
+;
+;	* * * * * * *       A MENU'S TM TABLE FOR THE SPLIT SCREEN       * * * * * * *
+;
+;	A menu's TM table (MenuHDMATM, from the ROM and its init code) counts
+;	lines from the picture's top down to the status bar as the one-player
+;	engine's.  The split screen: BG2+OBJ at player 1's bar first
+;	(RLMenuHDMATop lines, off the table's first entry), and the views end
+;	RLMenuTMExtra lines lower (added to the entry before the status bar's).
+;	Keeps the mode.
+;
+	RLMenuTMExtra = RLVIntBar2-(RLVIntTop+RLPixY-RLStatPixY)
+_RLMenuTMSplit:
+	php
+	sep #$30		; mode 'ax!'
+	ldx.b #0	; The table's end
+._f:
+	lda.l MenuHDMATM,x
+	beq ._e
+	inx
+	inx
+	bra ._f
+._e:
+	lda.l MenuHDMATM-4,x	; The entry before the status bar's
+	clc
+	adc.b #RLMenuTMExtra
+	sta.l MenuHDMATM-4,x
+._s:
+	lda.l MenuHDMATM,x	; An entry on
+	sta.l MenuHDMATM+2,x
+	dex
+	cpx.b #$FF
+	bne ._s
+	lda.b #RLMenuHDMATop	; Player 1's bar
+	sta.l MenuHDMATM+0
+	lda.b #RLTMMenuStat
+	sta.l MenuHDMATM+1
+	lda.l MenuHDMATM+2
+	sec
+	sbc.b #RLMenuHDMATop
+	sta.l MenuHDMATM+2
+	plp
+	rts
+	assert RLMenuTMExtra >= 0 && RLMenuTMExtra < 64, "_RLMenuTMSplit: the views' lines"
+	endif
+
+;
+;	* * * * * * *       MENU MAP ADDRESS       * * * * * * *
+;
+;	.A = a word's number in the menu's buffer -> .A = its VRAM address in BG2's
+;	map of the menus.
+;	The map is in the character sets that are not shown (rlmenus.inc), where
+;	the menu's characters are.  mode 'A'; X, Y kept.
+;
+_RLMenuMapAddr:
+	pha
+	lda.w ViewB	; DRAWA/B?
+	and.w #$00FF
+	beq ._ab
+	pla
+	clc
+	adc.w #vmMENUMAPDE+(RLMenuMapRow0*32)
+	rts
+._ab:
+	pla
+	clc
+	adc.w #vmMENUMAPAB+(RLMenuMapRow0*32)
+	rts
 
 ;
 ;	* * * * * * *       MENU WAIT FOR VERTICAL BLANK       * * * * * * *
@@ -531,20 +628,79 @@ _RLMenuSkull:
 	lda.b [MenuData],y	; MENUITEM SPRITE POSITION
 _RLMenuSkull2:
 	pha
-	lda.w VBlankCount	; Animate MenuSkull
-	lsr a
-	lsr a
-	lsr a
-	and.w #$0002
+	lda.w VBlankCount	; Animate MenuSkull: a frame is 16 VBlanks
+	and.w #$0010
+	asl a	; its 4 characters (128 bytes) in RLMenuSkullFrames
+	asl a
+	asl a
 	clc
-	adc.w #$00F8
+	adc.w #lo16(RLMenuSkullFrames)
 	tax
 	jsr.w _RLMenuWaitVBlank	; Wait for VBlank
+	; mode 'a'
+	stx.w DMA0A1L	; VRAM holds the frame shown: send it
+	lda.b #bank(RLMenuSkullFrames)
+	sta.w DMA0A1B
+	ldx.w #vmSKULL
+	stx.w VMADDL
+	ldx.w #(4*32)
+	stx.w DMA0NUML
+	lda.b #1
+	sta.w MDMAEN
+	lda.b #bank(MenuDeCompBuffer)	; (the menus' transfers are from there)
+	sta.w DMA0A1B
 	rep #$20		; mode 'A!'
 	pla
-	jsl.l MenuSkullSprites
+;
+;	The skull as sprites 124-127, .A = (Y<<8)|X of its top left; the
+;	characters at vmSKULL: +0 +1 / +2 +3 (name table 1, palette 0, priority 3)
+;
+	ldy.w #((128-4)*2)
+	sty.w OAMADDL
+	sep #$30		; mode 'ax!'
+	ldx.b #lo16(((vmSKULL&$1FFF)>>4)&$FF)
+	ldy.b #$30+((vmSKULL&$1FFF)>>12)
+;
+	sta.w OAMDATA	; Top left
+	xba
+	sta.w OAMDATA
+	xba
+	stx.w OAMDATA
+	sty.w OAMDATA
+;
+	clc	; Top right
+	adc.b #8
+	sta.w OAMDATA
+	xba
+	sta.w OAMDATA
+	clc
+	adc.b #8
+	xba
+	inx
+	stx.w OAMDATA
+	sty.w OAMDATA
+;
+	sta.w OAMDATA	; Bottom right
+	xba
+	sta.w OAMDATA
+	xba
+	inx
+	inx
+	stx.w OAMDATA
+	sty.w OAMDATA
+;
+	sec	; Bottom left
+	sbc.b #8
+	sta.w OAMDATA
+	xba
+	sta.w OAMDATA
+	dex
+	stx.w OAMDATA
+	sty.w OAMDATA
+;
 	rep #$30		; mode 'AX!'
 	rts
+	assert (((vmSKULL&$1FFF)>>4)&$FF) <= $FC, "the skull's 4 characters: in one half of the sprites' table"
 
 ;
 ;	* * * * * * *       MENU SKULL SPRITES (PAUSE MENU AND TITLE MENU)       * * * * * * *
@@ -641,7 +797,8 @@ _RLMenuToggle2:
 	iny
 	lda.b [MenuData],y
 	clc
-	adc.w #(vmMAP2+(4*32*2/2))
+	adc.w #(RLMenuRow*32)
+	jsr.w _RLMenuMapAddr
 	sta.b Temp+2
 	jsr.w _RLMenuWaitVBlank	; Wait for VBlank
 	rep #$20		; mode 'A!'
@@ -727,7 +884,8 @@ _RLMenuToggleLS:
 	lda.l _RLLSToggleCells,x
 	plx
 	clc
-	adc.w #(vmMAP2+(4*32*2/2))
+	adc.w #(RLMenuRow*32)
+	jsr.w _RLMenuMapAddr
 	sta.w VMADDL
 	lda.l _RLLSToggleTiles,x
 	clc
@@ -987,8 +1145,11 @@ _RLSlotMenuInit:
 	; mode 'a'
 	lda.b #$80	; Map rows 3.. to VRAM
 	sta.w VMAINC
-	ldx.w #(vmMAP2+(4*32*2/2))+(3*32)
-	stx.w VMADDL
+	rep #$20		; mode 'A!'
+	lda.w #((RLMenuRow+3)*32)
+	jsr.w _RLMenuMapAddr
+	sta.w VMADDL
+	sep #$20		; mode 'a!'
 	lda.b #%00000001	; A->B, 1-Add-Write2x
 	sta.w DMA0INC
 	lda.b #lo16(VMDATAL)
@@ -1397,8 +1558,11 @@ _RLLMCInit:
 	; mode 'a'
 	lda.b #$80	; The map row to VRAM
 	sta.w VMAINC
-	ldx.w #vmMAP2+((4+RLDMLEVELROW)*32)
-	stx.w VMADDL
+	rep #$20		; mode 'A!'
+	lda.w #((RLMenuRow+RLDMLEVELROW)*32)
+	jsr.w _RLMenuMapAddr
+	sta.w VMADDL
+	sep #$20		; mode 'a!'
 	lda.b #%00000001	; A->B, 1-Add-Write2x
 	sta.w DMA0INC
 	lda.b #lo16(VMDATAL)
@@ -1469,7 +1633,7 @@ _RLEMCInit:
 	sta.l MenuHDMATM+2
 	lda.w #$1100|((RLViewsCharY-(12+4))*8)	; BG1+OBJ below the menu
 	sta.l MenuHDMATM+4
-	lda.w #$1301	; BG1+BG2+OBJ at StatusBar
+	lda.w #(RLTMMenuStat<<8)|$01	; BG2+OBJ at the status bar
 	sta.l MenuHDMATM+6
 	lda.w #$0000	; END
 	sta.l MenuHDMATM+8
@@ -1519,8 +1683,12 @@ _RLEMCEpisode:
 ;
 ;	* * * * * * *       MENU SKULLS       * * * * * * *
 ;
-RLMenuSkullsDef:
+RLMenuSkullsDef:	; (packed: the title menu's, title.asm)
 	incbin "data/RLDATA/COMP/MenuSkulls.def0"
+;	The pause menus': unpacked, frame 0's four characters, then frame 1's (tools/menuskull.py)
+RLMenuSkullFrames:
+	incbin "build/gen/MENUSKULL.BIN"
+	assert bank(RLMenuSkullFrames) == bank(RLMenuSkullFrames+255), "the skull's frames cross a bank"
 
 
 ;
@@ -1528,20 +1696,78 @@ RLMenuSkullsDef:
 ;
 _RLMenuHDMATM:	; (while a menu is changed)
 	if !HUDBARS	; (split screen)
-	db RLVIntTop+1+(RLHudCharY*8)	; BG1+BG2+OBJ at player 1's status bar
-	db $13
+	db RLMenuHDMATop	; BG2+OBJ at player 1's status bar
+	db RLTMMenuStat
 	endif
 	db 127	; BG1+OBJ on the views
 	db $11
 	db RLMenuHDMAViews-127
 	db $11
-	db $01	; BG1+BG2+OBJ at the status bar (split screen: player 2's)
+	db $01	; BG2+OBJ at the status bar (split screen: player 2's)
+	db RLTMMenuStat
+	db $00	; END
+;	BG2's scroll: over the views the menu's map, 216 pixels wide, in the
+;	middle; at the status bar the game's.  Split screen: HOFS, then VOFS
+;	(player 1's bar: the bar's rows on its lines; from the views on they
+;	follow the menu's).
+macro MenuHOFS(lines, hofs, vofs)
+	db <lines>
+	dw (<hofs>)&$FF
+	if !HUDBARS	; (split screen)
+	dw <vofs>
+	endif
+endmacro
+_RLMenuHDMAHOFS:
+	if !HUDBARS	; (split screen)
+	%MenuHOFS(RLMenuHDMATop, (RLPixX-256)/2, RLBG2VOFSTop)
+	endif
+	%MenuHOFS(127, (216-256)/2, RLBG2VOFSBottom)
+	%MenuHOFS(RLMenuHDMAViews-127, (216-256)/2, RLBG2VOFSBottom)
+	%MenuHOFS($01, (RLPixX-256)/2, RLBG2VOFSBottom)
+	db $00	; END
+
+;
+;	The menus' TM tables (with the engine's code, not the menus' data both
+;	engines share: the status bar's layers are each engine's own)
+;
+RLMainMenuHDMATM:
+	db 127	; BG1+BG2+OBJ at Top
 	db $13
+	db (RLVIntTop+(RLViewsCharY*8))-127	; (this port: the 7 lines use every row, as the slot menu)
+	db $13
+	db $01	; BG2+OBJ at the status bar
+	db RLTMMenuStat
+	db $00	; END
+RLSlotMenuHDMATM:
+	db 127	; BG1+BG2+OBJ at Top
+	db $13
+	db (RLVIntTop+(RLViewsCharY*8))-127	; (the slot menu uses every row)
+	db $13
+	db $01	; BG2+OBJ at the status bar
+	db RLTMMenuStat
+	db $00	; END
+RLSkillMenuHDMATM:
+	db 127	; BG1+BG2+OBJ at Top
+	db $13
+	db (RLVIntTop+((12+4)*8))-127
+	db $13
+	db ((RLViewsCharY-(12+4))*8)	; BG1+OBJ below Bottom of Menu
+	db $11
+	db $01	; BG2+OBJ at the status bar
+	db RLTMMenuStat
+	db $00	; END
+RLEpisodeMenuHDMATM:
+	db (RLVIntTop+((10+4)*8))	; BG1+BG2+OBJ at Top
+	db $13
+	db ((RLViewsCharY-(10+4))*8)	; BG1+OBJ below Bottom of Menu
+	db $11
+	db $01	; BG2+OBJ at the status bar
+	db RLTMMenuStat
 	db $00	; END
 
 _RLMenuHDMABG12NBAAB:
 	if !HUDBARS	; (split screen)
-	db RLVIntTop+1+(RLHudCharY*8)	; Player 1's status bar: its characters
+	db RLMenuHDMATop	; Player 1's status bar: its characters
 	db (((vmCHR2>>12)<<4)|(vmCHR1>>12))
 	endif
 	db 127	; Overwrite CHRA/CHRB: the views
@@ -1553,7 +1779,7 @@ _RLMenuHDMABG12NBAAB:
 	db $00	; END
 _RLMenuHDMABG12NBADE:
 	if !HUDBARS	; (split screen)
-	db RLVIntTop+1+(RLHudCharY*8)	; Player 1's status bar: its characters
+	db RLMenuHDMATop	; Player 1's status bar: its characters
 	db (((vmCHR2>>12)<<4)|(vmCHR1>>12))
 	endif
 	db 127	; Overwrite CHRD/CHRE: the views
@@ -1564,9 +1790,6 @@ _RLMenuHDMABG12NBADE:
 	db (((vmCHR2>>12)<<4)|(vmCHR1>>12))
 	db $00	; END
 	assert RLMenuHDMAViews-127 < 128, "the menu HDMA: the views' lines"
-	if !HUDBARS	; (split screen)
-	assert RLVIntTop+1+(RLHudCharY*8)+RLViewsPixY == RLHud2PixY+1, "the menu HDMA: the split screen's lines"
-	endif
 
 
 ;
@@ -1828,14 +2051,6 @@ RLMainMenuLSMap:	; (this port) ... and Which Level? (tools/menus.py ls)
 	incbin "data/RLDATA/COMP/PauseMenuLS.map0"
 RLMainMenuLSDef:
 	incbin "data/RLDATA/COMP/PauseMenuLS.def0"
-RLMainMenuHDMATM:
-	db 127	; BG1+BG2+OBJ at Top
-	db $13
-	db (RLVIntTop+(RLViewsCharY*8))-127	; (this port: the 7 lines use every row, as the slot menu)
-	db $13
-	db $01	; BG1+BG2+OBJ at StatusBar
-	db $13
-	db $00	; END
 ;
 ;	* * * * * * *       SAVE/LOAD SLOT MENU DATA       * * * * * * *
 ;
@@ -1845,14 +2060,6 @@ RLLoadMenuMap:
 	incbin "data/RLDATA/COMP/LoadMenu.map0"
 RLSlotMenuDef:
 	incbin "data/RLDATA/COMP/SlotMenu.def0"
-RLSlotMenuHDMATM:
-	db 127	; BG1+BG2+OBJ at Top
-	db $13
-	db (RLVIntTop+(RLViewsCharY*8))-127	; (the slot menu uses every row)
-	db $13
-	db $01	; BG1+BG2+OBJ at StatusBar
-	db $13
-	db $00	; END
 _RLSlotFontTable:	; ASCII 32-90 -> tile# (tools/menus.py)
 	%slotfont_table()
 RLDMLevelTable:	; the level selects: their levels (dmlevels.inc)
@@ -1883,16 +2090,6 @@ RLSkillMenuMap:
 	incbin "data/RLDATA/COMP/SkillMenu.map0"
 RLSkillMenuDef:
 	incbin "data/RLDATA/COMP/SkillMenu.def0"
-RLSkillMenuHDMATM:
-	db 127	; BG1+BG2+OBJ at Top
-	db $13
-	db (RLVIntTop+((12+4)*8))-127
-	db $13
-	db ((RLViewsCharY-(12+4))*8)	; BG1+OBJ below Bottom of Menu
-	db $11
-	db $01	; BG1+BG2+OBJ at StatusBar
-	db $13
-	db $00	; END
 
 ;
 ;	* * * * * * *       EPISODE MENU DATA       * * * * * * *
@@ -1902,11 +2099,3 @@ RLEpisodeMenuMap:
 	incbin "data/RLDATA/COMP/EpisodeMenu.map0"
 RLEpisodeMenuDef:
 	incbin "data/RLDATA/COMP/EpisodeMenu.def0"
-RLEpisodeMenuHDMATM:
-	db (RLVIntTop+((10+4)*8))	; BG1+BG2+OBJ at Top
-	db $13
-	db ((RLViewsCharY-(10+4))*8)	; BG1+OBJ below Bottom of Menu
-	db $11
-	db $01	; BG1+BG2+OBJ at StatusBar
-	db $13
-	db $00	; END

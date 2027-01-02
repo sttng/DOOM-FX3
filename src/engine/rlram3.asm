@@ -46,7 +46,7 @@ RLVMap0:	%ds(((RLCharY*32))*2)	; VRAM Map for View0 (with the status bar rows)
 RLVMap1:	%ds(((RLCharY*32))*2)	; VRAM Map for View1
 RLStatFacesDefRAM:	%ds((4*8)*(3*4*32))	; Faces Sprites
 RLStatKeysDefRAM:	%ds((6*32))	; KeyCards Sprites
-RLStatArmsDefRAM:	%ds(8*(4*2*32))	; Arms Sprites
+RLStatArmsDefRAM:	%ds(RLStatArmsN*(4*2*32))	; Arms Sprites (the pictures' top rows, then their bottom rows)
 
 ;
 ;	>>>   WEAPONS DATA BLOCKS   <<<

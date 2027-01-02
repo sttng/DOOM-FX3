@@ -46,25 +46,28 @@ _RLMisc100:
 	stw (r1)
 
 ;
-;	* * * * * * *       HANDLE LINE GENERATION COUNTER WRAPAROUND       * * * * * * *
+;	* * * * * * *       RESET THE LINE GENERATION COUNTER       * * * * * * *
+;
+;	(this port) Every frame, not only at the counter's wraparound: the lines' counts
+;	lie in the rotated vertexes' memory (rlram7.asm _RLLineRLCounts), which the
+;	renderer has written since the last frame's logic.  The counter starts at
+;	$0100 and each count's high byte is cleared: a count from $0000 to $00FF is
+;	none of this frame's generations ($0101 on; the logic compares words).
 ;
 _RLMisc500:
-	lms r0,(RLLineCount&$FFFF)	; RLEngine Line Generation Counter
-;	with	r0
-	sub r6
-	bcc _RLMisc1000
-;	with	r0
-	sub r0
-	sbk	; Reset Line Generation Counter
-	iwt r1,#lo16(_RLLineRLCounts-1)
+	iwt r0,#$0100	; RLEngine Line Generation Counter
+	sms (RLLineCount&$FFFF),r0
+	iwt r1,#lo16(_RLLineRLCounts-1)	; (+2: a count's high byte)
+	ibt r2,#2
 	iwt r13,#lo16(_RLMisc600)
 	lms r12,(EMNUMLINES&$FFFF)
+	with r1	; Next Line
 _RLMisc600:
-	inc r1	; Next Line
-;	from	r0				; Reset Line.RLEngineCount
-	stw (r1)
+	add r2
+;	from	r0				; Line.RLEngineCount's high byte = $00
+	stb (r1)
 	loop
-	inc r1
+	with r1	; Next Line
 
 	%CACHEE(_RLMisc)
 
