@@ -14,20 +14,27 @@ includeonce
 ;
 ;	* * * * * * *       DEFINITIONS       * * * * * * *
 ;
-	RLCharX = 27	; #Characters Wide
+	RLCharX = 30	; #Characters Wide (240 pixels: three thirds of 10 columns; a screen X is kept in a byte)
 	RLCharY = 22	; #Characters Tall
 	RLPixX = RLCharX*8	; #Pixels Wide
 	RLPixY = RLCharY*8	; #Pixels Tall
 ;
 	RLStatStartPixX = ((256-RLPixX)/2)
 	%cached(RLStatStartPixY, RLVIntTop+(RLPixY-RLStatPixY))
-	RLStatCharX = 27	; #Characters Wide
+	RLStatCharX = RLCharX	; #Characters Wide
 	RLStatCharY = 4	; #Characters Tall
 	RLStatPixX = RLStatCharX*8
 	RLStatPixY = RLStatCharY*8
 	RLStatEndPixY = RLStatStartPixY+RLStatPixY
+	RLStatArmsN = select(!RLDOOM2MONSTERS,9,8)	; The status bar's weapon pictures: the cartridge's 8; DOOM II: the Super Shotgun's too (tools/hudarms.py)
 ;
-	RLViewCharX = 27	; #Characters Wide
+	RLViewCharX = RLCharX	; #Characters Wide
+	RLFocalX = 108	; Pixels a world unit at distance 1 is wide (sightray.asm ScreenXAngleTable): 216 pixels are 90 degrees, 240 are 96
+	RLSightLeft = select(equal(RLCharX,27),0,9)	; Entries (360/1024 degrees) the left sightline is turned left of the table's, which is for 216 pixels (rlbsp.asm)
+	RLBufCharX = 10	; The Super FX screen buffer's columns of 20 characters, in both engines (one RAM map): a third of the widest view
+	RLGSUCharY = 20	; The Super FX plot height in characters (160 lines)
+	RLChrBytes = 64	; Bytes of a view character
+	assert (RLCharX%3) == 0 && (RLCharX/3) <= RLBufCharX, "the view is three thirds of whole character columns, each in the screen buffer"
 	if !TWOVIEWS	; (split screen)
 	RLViewCharY = 9	; #Characters Tall (a player's view)
 	!PLAYERSPR ?= 1	; the players see each other (rlvobjs.asm, rlsplit.asm)
@@ -36,6 +43,10 @@ includeonce
 	endif
 	RLViewPixX = RLViewCharX*8	; #Pixels Wide
 	RLViewPixY = RLViewCharY*8	; #Pixels Tall
+;	The Super FX code loads half the view's width and height, and less, as signed bytes
+;	(ibt).  What is more than 127 there takes a word: the aim window's right edge
+;	(rlweapons3.asm).
+	assert (RLViewPixX/2) < $80 && (RLViewPixY/2) < $80, "ibt: half the view does not fit a signed byte"
 	RLViewsCharY = select(!TWOVIEWS,2,1)*RLViewCharY	; The views' rows, 18 (split screen: both views, stacked)
 	RLViewsPixY = RLViewsCharY*8
 ;
@@ -54,6 +65,16 @@ includeonce
 	RLHud2PixY = RLVIntTop+RLPixY-(RLHudCharY*8)	;  player 2's below view 2
 	RLVIntMid = RLVIntTop+(RLHudCharY*8)+RLViewPixY	; the line before view 2: the hit flash's switch
 	RLVIntMidQ = RLVIntMid-1	; the middle IRQ's line (a line ahead: it WAIs for the switch)
+;	In the lower half of the picture BG1 is shown on view 2's lines and BG2 on
+;	player 2's bar's (TM): the middle IRQ and one more,
+	RLVIntBar2 = RLVIntTop+(RLHudCharY*8)+RLViewsPixY	; view 2's last line: BG2+OBJ from the next
+	RLVIntBar2Q = RLVIntBar2-1
+	RLVIntBar1 = RLVIntTop+(RLHudCharY*8)	; (the line before view 1, player 1's bar's last: the menus' HDMA)
+;	Both bars are BG2's map rows RLBarRow.. (rle.inc's VRAM map) with their
+;	lines 0-11: BG2's vertical scroll in the upper half (the first shown at
+;	RLVIntOn+1) and in the lower (at RLVIntBar2+1)
+	RLBG2VOFSTop = (((RLViewsCharY+1)*8)-(RLVIntOn+1))&$FF
+	RLBG2VOFSBottom = (((RLViewsCharY+1)*8)-(RLVIntBar2+1))&$FF
 	assert RLViewsCharY+(2*RLHudCharY) == RLCharY, "the split screen: 2 + 9 + 9 + 2 rows"
 	else	; (one player)
 	RLHudCharY = RLStatCharY	; The status bar: 4 rows, below the view
@@ -103,13 +124,13 @@ includeonce
 	MaxRLClipZones = (RLViewPixX/(2+1))	; Maximum CLIPZONES (2SOLID+1BLANK)
 	endif
 ;
-	MaxRLVSegs = 168	; 160		; Maximum Visible Segments
+	MaxRLVSegs = 256	; 168		; Maximum Visible Segments (they take no room from the plot data, which starts after the view's list: rlram7.asm)
 ;MaxRLVAreas		equ	256			; Maximum Visible Areas
 	MaxRLVSectors = (128-1)	; Maximum Visible Sectors (original: 64-1)
 	MaxRLVisNodes = 1664	; Maximum BSP NODES per Level (visibility bits _RLNodeVisBits, rlram7.asm)
 	MaxRLVisAreas = 1664	; Maximum AREAS per Level (visibility bits _RLAreaVisBits)
 	if !TWOVIEWS	; (split screen)
-	MaxRLVObjs = 27	; 32			; Maximum Visible Objects (28 -> 27: view 1's in a screen buffer hole)
+	MaxRLVObjs = 27	; 32			; Maximum Visible Objects (one fewer than one player: view 1's list lies in a screen buffer hole)
 	MaxDMStarts = 16	; Deathmatch starts kept (rlobjects.asm)
 	else	; (one player)
 	MaxRLVObjs = 28	; 32			; Maximum Visible Objects
@@ -157,7 +178,10 @@ includeonce
 	RLStatOAMs = select(!HUDBARS,47,3+8+12+3+3+3)	; The status bar's OAMs (split screen: keys 0-2, 11-13, digits 23-40, icons 41-46)
 	RLMaxCutSprOAMs = (128-RLStatOAMs)	; Max CutSpriteOAMs (96; split screen: 81)
 ;RLMaxCutSprCHRs	equ	(512-((vmWEAPONDEF&$1fff)>>4))	; Max CutSpriteCHRs (168)
-	RLMaxCutSprCHRs = RLMaxCutSprOAMs
+;	One player: the weapon's characters in VRAM, one for each OAM of a frame.  The
+;	data sets' largest frame takes 74 (the BFG firing; rlweapons.asm checks every frame).
+	RLMaxCutSprCHRs = select(!FXWEAPON,RLMaxCutSprOAMs,75)
+	assert RLMaxCutSprCHRs <= RLMaxCutSprOAMs, "more weapon characters than OAMs for them"
 	RLCutSprRAM = 96	; (this port) Their RAM buffers hold the one-player 96 in both engines:
 	assert RLMaxCutSprOAMs <= RLCutSprRAM, "RLCutSprRAM: the cut sprites' RAM buffers are too small"	;  one RAM map (rlram1.asm, rlram3.asm)
 ;
@@ -180,41 +204,162 @@ includeonce
 	vmCHRE = !vm	; CHAR Set "E" (SWAP B)
 	!vm #= !vm+((RLCharX/3)*RLViewsCharY*(64/2))
 ;
-	vmCHR2 = ((!vm>>12)<<12)	; CHR2 Base ($6000)
 	vmSPR = ((!vm>>13)<<13)	; SPRITES Base ($6000)
+	if !TWOVIEWS	; (split screen)
 ;
-	vmSTATDEF = !vm	; CHAR Set "STATUS" ($6540)
-	!vm #= !vm+((RLCharX*RLStatCharY)*(32/2))
+;	The views' five sets end at $7080 and leave 7,936 bytes for
+;	everything else:
 ;
-	vmFACEDEF = !vm+((0+0)*32/2)	; CHAR Set "FACE" ($6c00)
+;	$7080 player 1's keys (3), a spare character	$7800 the bars' picture (60, 32 bytes each)
+;	$70C0 digits 0, 1: top halves			$7BC0 menu skull (4: one frame)
+;	$7100 player 2's keys (3), a spare one, its	$7C00 BG1's second map: the views' 18 rows
+;	      weapon picture (8)			$7E40 icons: top halves (8)
+;	$71C0 digits 0, 1: bottom halves		$7EC0 player 1's weapon picture (8)
+;	$7200 digits 2-9				$7F40 icons: bottom halves (8)
+;	$7400 BG1's first map: the views' 18 rows	$7FC0 64 zero words (the second map's rows 30-31)
+;	$7640 BG2's map: an empty row, a bar's 2 rows, 11 empty rows (rows 18-31 of
+;	      the first map's 32 x 32); its empty character is player 1's spare one
 ;
-	vmNUMDEF = !vm+((0+12)*32/2)	; CHAR Set "NUMBERS" ($6cc0)
+;	BG1's maps are the views' rows.  Both bars are BG2's two map rows RLBarRow..:
+;	its vertical scroll puts them on player 1's lines in the upper half of the
+;	picture and on player 2's in the lower (the bottom IRQ, the middle IRQ).
+;	In the upper half both layers are shown: BG2's empty rows follow the bar's
+;	over view 1 (the bar's lines 12-15 are empty too), and under player 1's
+;	bar BG1 has its maps' rows 30-31, which are BG2's empty rows (first map)
+;	or zero: behind the bar.  In the lower half BG1 is shown on view 2's
+;	lines and BG2 on player 2's bar's (TM: the middle IRQ, the bar IRQ).
+;	A pause menu's map lies in the character sets that are not shown then
+;	(rlmenus.asm).
 ;
-	vmARMSDEF = !vm+((16+0)*32/2)	; CHAR Set "ARMS" ($6d00)
+	vmCHR2 = vmSPR	; CHR2 Base ($6000)
+	vmKEYSDEF = !vm	; CHAR Set "KEYS" ($7080)
+	vmCHR2B = !vm+(3*32/2)	; A spare character ($70b0)
+	!vm #= !vm+(4*32/2)
+	vmNUMDEF = !vm	; CHAR Set "NUMBERS" ($70c0)
+	vmFACEDEF = !vm+(4*32/2)	; Player 2's keys and weapon picture ($7100), between the rows of digits 0 and 1
+	assert (vmNUMDEF&$01FF) == $00C0, "the digits' characters: 4 before the end of an upper row of the sprites' table"
+	!vm #= vmNUMDEF+$0140+(2*16*32/2)
 ;
-	vmKEYSDEF = !vm+((16+8)*32/2)	; CHAR Set "KEYS" ($6d80)
+	vmMAP1 = !vm	; MAP for VIEW0 ($7400): BG1, the views' rows
+	assert (vmMAP1&$03FF) == 0, "the maps start on a multiple of $400 words"
+	!vm #= !vm+(RLViewsCharY*32*2/2)
+	RLBlankChr2 = ((vmCHR2B-vmCHR2)/(32/2))	; BG2's empty character: player 1's spare one (zero: rlstatus.asm)
+	vmMAP2 = vmMAP1	; BG2's map is the same 32 x 32 one: after the views' rows
+	vmSTATMAP = !vm	;  an empty row ($7640), from row RLBarRow (19) a bar's
+	RLBarRow = RLViewsCharY+1	;  rows, then empty rows to its end
+	RLStatMapRows = 32-RLViewsCharY
+	!vm #= vmMAP1+$0400
 ;
-	vmCHR2B = !vm+((16+11)*32/2)	; CHAR Set "BLANK" ($6db0)
+	vmSTATDEF = !vm	; CHAR Set "STATUS" ($7800): a bar's picture, RLStatCharX x RLHudCharY characters
+	!vm #= !vm+((RLStatCharX*RLHudCharY)*(32/2))
+	vmSKULL = !vm	; The menu skull: the 4 characters of the frame shown ($7bc0; rlmenus.asm)
+	vmCHR2C = vmSKULL	; CHAR Set "DEBUG" (none left)
+	vmWEAPONDEF = vmSKULL	; (no weapon sprites in the split screen: the one-player code's address, never sent to)
+	!vm #= !vm+(4*32/2)
 ;
-	!vm #= !vm+((16*4)*32/2)
+	vmMAP1B = $7C00	; (FX3 line) MAP for VIEW1: the views' rows
+	assert !vm <= vmMAP1B, "the second view map overlaps the skull"
+	!vm #= vmMAP1B+(RLViewsCharY*32*2/2)
 ;
-	vmMAP1 = !vm	; MAP for VIEW0/1 ($7000): BG1, the view in rows 0-17 (split screen: the views in rows 2-19)
-	!vm #= !vm+(RLCharY*32*2/2)
-	vmMAP2 = !vm	; MAP for BG2 ($72C0): the status bar in rows 18-21 (split screen: the bars in rows 0-1, 20-21)
-	!vm #= !vm+(RLCharY*32*2/2)	;  (this port: a map of its own; the cartridge's was BG1's from row 18 on)
+;	The icons are 16x16 sprites (characters n, n+1, n+16, n+17): their top
+;	halves, then, a row of the sprites' table on, their bottom halves; player
+;	1's weapon picture between them.
 ;
-	vmWEAPONDEF = !vm	; CHAR Set "WEAPON" ($7580)
+	vmHUDICONS = !vm	; The status bars' icons ($7e40): 4 of 2 characters, top halves
+	vmARMSDEF = !vm+(8*32/2)	; CHAR Set "ARMS" ($7ec0): player 1's weapon picture
+	assert ((vmHUDICONS-vmSPR)&$00FF) <= $0080, "the icons' top halves cross a row of the sprites' table"
+	!vm #= vmHUDICONS+((16+8)*32/2)
+	vmZERO1B = vmMAP1B+(30*32)	; The second map's rows 30-31: zero ($7fc0)
+	assert !vm <= vmZERO1B, "VRAM: the split screen's sprite characters do not fit"
+	assert vmKEYSDEF >= vmSPR && vmSTATDEF >= vmCHR2 && ((vmSTATDEF-vmCHR2)/(32/2))+(RLStatCharX*RLHudCharY) <= 1024, "VRAM: the sprites' or BG2's characters are out of reach"
+	RLTMView = $11	; TM on view 2's lines: BG1+OBJ
+	RLTMStat = $12	; TM on player 2's bar's lines: BG2+OBJ
+	RLTMBoth = $13	; TM in the upper half: BG1+BG2+OBJ
+	else	; (one player)
+;
+;	The view's five sets end at $7080 and leave 7,936 bytes for
+;	everything else:
+;
+;	$7080 keys (3) and a spare character	$76C0 weapon (RLMaxCutSprCHRs)
+;	$70C0 digits 0, 1: top halves		$7B70 arms (8), a spare character
+;	$7100 face (12)				$7C00 BG1's second map: the view's 18 rows
+;	$71C0 digits 0, 1: bottom halves	$7E40 menu skull (4: one frame)
+;	$7200 digits 2-9				$7E80 status bar picture (RLStatChrs, 16 bytes each)
+;	$7400 BG1's first map: the view's 18 rows
+;	$7640 BG2's map at the status bar: 4 rows (rows 18-21 of the same 32 x 32 map)
+;
+;	The maps start on a multiple of $400 words.  BG1 is shown on the view's
+;	lines only and BG2 (in the game) on the status bar's (TM: the bottom and the
+;	middle IRQ, rlirq.asm), so BG1's maps end with the view's rows, BG2 has no
+;	rows over the view and no character has to be empty.  A pause menu's map
+;	lies in the character sets that are not shown then (rlmenus.asm).
+;
+;	A digit is a 16x16 sprite: its characters are n, n+1, n+16, n+17, so the digits
+;	lie in pairs of rows of the sprites' 16-wide character table (rlstatus.asm
+;	_RLInitStatusBar, _RLStatNumOAMs: vmNUMDEF is 4 characters before a row's end,
+;	in the upper row of a pair).
+;
+	vmCHR2 = vmSPR	; CHR2 Base ($6000)
+	vmKEYSDEF = !vm	; CHAR Set "KEYS" ($7080)
+	vmCHR2B = !vm+(3*32/2)	; A spare character ($70b0)
+	!vm #= !vm+(4*32/2)
+	vmNUMDEF = !vm	; CHAR Set "NUMBERS" ($70c0)
+	vmFACEDEF = !vm+(4*32/2)	; CHAR Set "FACE" ($7100), between the rows of digits 0 and 1
+	assert (vmNUMDEF&$01FF) == $00C0, "the digits' characters: 4 before the end of an upper row of the sprites' table"
+	!vm #= vmNUMDEF+$0140+(2*16*32/2)
+;
+	vmMAP1 = !vm	; MAP for VIEW0 ($7400): BG1, the view's rows
+	assert (vmMAP1&$03FF) == 0, "the maps start on a multiple of $400 words"
+	!vm #= !vm+(RLViewsCharY*32*2/2)
+	vmMAP2 = vmMAP1	; BG2's map is the same 32 x 32 one: its rows 18-21,
+	vmSTATMAP = !vm	;  the status bar's ($7640)
+	RLStatMapRows = RLStatCharY	; (BG2's rows in VRAM)
+	!vm #= !vm+(RLStatCharY*32*2/2)
+;
+	vmWEAPONDEF = !vm	; CHAR Set "WEAPON" ($76c0)
 	!vm #= !vm+(RLMaxCutSprCHRs*(32/2))
 ;
-	vmCHR2C = !vm	; CHAR Set "DEBUG" ($7b30)
-	if !HUDBARS	; (split screen: no weapon sprites) the status bars' icons, 2 rows of 16
-	vmHUDICONS = ((vmWEAPONDEF-vmSPR+$FF)&$FF00)+vmSPR	;  characters (16x16 sprites)
-	assert vmHUDICONS+(2*16*32/2) <= vmCHR2C, "the status bars' icons do not fit the weapon's characters"
-	endif
+	vmARMSDEF = !vm	; CHAR Set "ARMS" ($7b70)
+	!vm #= !vm+(8*32/2)
+	vmCHR2C = !vm	; CHAR Set "DEBUG" (a spare character)
 ;
-	vmMAP1B = $7C00	; (FX3 line) MAP for VIEW1 (rows 0-21)
-	assert vmCHR2C <= vmMAP1B, "the second view map overlaps the weapon"
-	assert vmMAP1B+(RLCharY*32) <= $8000, "the second view map does not fit VRAM"
+	vmMAP1B = $7C00	; (FX3 line) MAP for VIEW1: the view's rows
+	assert !vm <= vmMAP1B, "the second view map overlaps the arms"
+	!vm #= vmMAP1B+(RLViewsCharY*32*2/2)
+;
+	vmSKULL = !vm	; The menu skull: the 4 characters of the frame shown ($7e40; rlmenus.asm)
+	!vm #= !vm+(4*32/2)
+;
+;	The status bar's background is a 4-colour picture: at its lines the PPU
+;	runs in mode 4 (BG2 4 colours; over the view in mode 3: the middle and the
+;	bottom IRQ, rlirq.asm).  A BG2 character is 16 bytes there and takes its
+;	colours from CGRAM 4*palette..+3; its pixel value 0 shows the backdrop
+;	(below).  Mode 4 reads one row of BG3's map as offsets
+;	of BG2's columns: BG1's first map's first row (rlinit.asm), character
+;	numbers below 1024 without attributes: none.
+;
+;	The picture's pixel value 0 shows the backdrop, CGRAM 0.  The game draws in
+;	colour 0 too (a few wall textures), so CGRAM 0 is the status bar's label colour
+;	on the status bar's lines only: palette entry RLRGBBackdrop (the light grey
+;	CECECE), written by the middle IRQ; the bottom IRQ writes the palette's own
+;	entry 0 again (rlirq.asm).
+	RLRGBBackdrop = 3
+	RLStatBackdrop = readfile2("data/RLDATA/COLOUR/BASERGB.RGB", RLRGBBackdrop*2)	; The status bar's backdrop (15-bit colour)
+	RLViewBackdrop = readfile2("data/RLDATA/COLOUR/BASERGB.RGB", 0)	; The palette's entry 0
+	RLTMView = $11	; TM on the view's lines: BG1+OBJ
+	RLTMStat = $12	; TM on the status bar's lines: BG2+OBJ
+	RLTMBoth = $13
+	RLStatPal = 2	; BG2 palette of the status bar: CGRAM 9-11 (tools/statusbar.py)
+	RLStatChrs = readfile2("build/gen/STATUS4.MAP", 0)	; Its different characters (tools/statusbar.py)
+	vmSTATDEF = !vm	; CHAR Set "STATUS" ($7e80): the picture's different characters
+	!vm #= !vm+(RLStatChrs*(16/2))
+	RLStatChr = ((vmSTATDEF-vmCHR2)/(16/2))	; Its first character (16 bytes each)
+	!__sbmax #= (($8000-vmSTATDEF)/(16/2))
+	assert !vm <= $8000, "VRAM: the status bar picture has more than !__sbmax different characters (tools/statusbar.py, build/statusbar.log)"
+	assert RLStatChrs >= 1 && RLStatChrs <= (RLCharX*RLStatCharY), "build/gen/STATUS4.MAP: the number of characters"
+	assert RLStatChr+RLStatChrs <= 1024, "the status bar's characters are out of BG2's reach"
+	assert vmKEYSDEF >= vmSPR && vmSTATDEF >= vmCHR2, "VRAM: the sprites' or BG2's characters are below their base"
+	endif
 
 
 ;
