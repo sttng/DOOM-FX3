@@ -66,12 +66,12 @@ _SaveBlocksGSU:
 	dl _RLSectorData	; Sector data (heights, lights, object lists), movable + fixed objects
 	dw _RLVertexes-_RLSectorData
 	dl _RLTasks	; Tasks + line flags (used switches, automap)
-	dw _RLLineRLCounts-_RLTasks
+	dw _RLLineFlagsE-_RLTasks
 	dl _RLPlatTasks	; Platforms, toggles, movable object list
 	dw RAM7DEnd-_RLPlatTasks
 	dl 0
 	!SaveRawWRAM = (2+((_PlayerBackPack+2)-_PlayerBullets)+2+2+((PlayerLevelTime+2)-PlayerLevelCount))
-	!SaveRawSize = (!SaveRawWRAM+(RAM7BEnd-RAM7AStart)+(_RLVertexes-_RLSectorData)+(_RLLineRLCounts-_RLTasks)+(RAM7DEnd-_RLPlatTasks))
+	!SaveRawSize = (!SaveRawWRAM+(RAM7BEnd-RAM7AStart)+(_RLVertexes-_RLSectorData)+(_RLLineFlagsE-_RLTasks)+(RAM7DEnd-_RLPlatTasks))
 	assert !SaveRawSize <= SaveRawMax, "save state does not fit SaveRaw"
 
 ;

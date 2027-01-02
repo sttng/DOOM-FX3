@@ -165,17 +165,21 @@ _RLStatOAMs:
 	endfor
 	dw (MaxViewScanLines<<8),0	; (22: unused)
 ;
+;	A character number here is 9 bits: the status bars' sprite characters lie
+;	in the upper half of the sprites' table (rle.inc), bit 8 adds into the
+;	attributes' bit 0.  The digits' OAMs get their low byte later (_RLStatNumOAMs).
+	!__nt #= (((vmNUMDEF&$1FFF)>>4)&$100)
 	for p = 0..2	; Digits: player 1 (23-31), player 2 (32-40)
 	!dy #= !p*StatP2DY
-	dw ((StatAmmoPosY+!dy)<<8)+(StatAmmoPosX+StatDigitX0),(%00111100<<8)
-	dw ((StatAmmoPosY+!dy)<<8)+(StatAmmoPosX+StatDigitX0+StatDigitDX),(%00111100<<8)
-	dw ((StatAmmoPosY+!dy)<<8)+(StatAmmoPosX+StatDigitX0+2*StatDigitDX),(%00111100<<8)
-	dw ((StatHealthPosY+!dy)<<8)+(StatHealthPosX+StatDigitX0),(%00111100<<8)
-	dw ((StatHealthPosY+!dy)<<8)+(StatHealthPosX+StatDigitX0+StatDigitDX),(%00111100<<8)
-	dw ((StatHealthPosY+!dy)<<8)+(StatHealthPosX+StatDigitX0+2*StatDigitDX),(%00111100<<8)
-	dw ((StatArmorPosY+!dy)<<8)+(StatArmorPosX+StatDigitX0),(%00111100<<8)
-	dw ((StatArmorPosY+!dy)<<8)+(StatArmorPosX+StatDigitX0+StatDigitDX),(%00111100<<8)
-	dw ((StatArmorPosY+!dy)<<8)+(StatArmorPosX+StatDigitX0+2*StatDigitDX),(%00111100<<8)
+	dw ((StatAmmoPosY+!dy)<<8)+(StatAmmoPosX+StatDigitX0),(%00111100<<8)+!__nt
+	dw ((StatAmmoPosY+!dy)<<8)+(StatAmmoPosX+StatDigitX0+StatDigitDX),(%00111100<<8)+!__nt
+	dw ((StatAmmoPosY+!dy)<<8)+(StatAmmoPosX+StatDigitX0+2*StatDigitDX),(%00111100<<8)+!__nt
+	dw ((StatHealthPosY+!dy)<<8)+(StatHealthPosX+StatDigitX0),(%00111100<<8)+!__nt
+	dw ((StatHealthPosY+!dy)<<8)+(StatHealthPosX+StatDigitX0+StatDigitDX),(%00111100<<8)+!__nt
+	dw ((StatHealthPosY+!dy)<<8)+(StatHealthPosX+StatDigitX0+2*StatDigitDX),(%00111100<<8)+!__nt
+	dw ((StatArmorPosY+!dy)<<8)+(StatArmorPosX+StatDigitX0),(%00111100<<8)+!__nt
+	dw ((StatArmorPosY+!dy)<<8)+(StatArmorPosX+StatDigitX0+StatDigitDX),(%00111100<<8)+!__nt
+	dw ((StatArmorPosY+!dy)<<8)+(StatArmorPosX+StatDigitX0+2*StatDigitDX),(%00111100<<8)+!__nt
 	endfor
 	for p = 0..2	; Icons: player 1 (41-43), player 2 (44-46)
 	!dy #= !p*StatP2DY
@@ -192,8 +196,8 @@ _RLStatOAMsE:
 _RLStatFragOAMs:
 	for p = 0..2
 	!dy #= !p*StatP2DY
-	dw ((StatFragsPosY+!dy)<<8)+(StatFragsPosX),(%00111100<<8)
-	dw ((StatFragsPosY+!dy)<<8)+(StatFragsPosX+StatDigitDX),(%00111100<<8)
+	dw ((StatFragsPosY+!dy)<<8)+(StatFragsPosX),(%00111100<<8)+!__nt
+	dw ((StatFragsPosY+!dy)<<8)+(StatFragsPosX+StatDigitDX),(%00111100<<8)+!__nt
 	dw ((StatFragsPosY+!dy)<<8)+StatIconFragsX,hudicon(3,!HUDPAL3)
 	endfor
 	else	; (one player)
@@ -209,17 +213,21 @@ _RLStatFragOAMs:
 	endfor
 	endfor
 ;
-	dw ((StatAmmoPosY+0)<<8)+(StatAmmoPosX+0),(%00111100<<8)
-	dw ((StatAmmoPosY+0)<<8)+(StatAmmoPosX+15),(%00111100<<8)
-	dw ((StatAmmoPosY+0)<<8)+(StatAmmoPosX+31),(%00111100<<8)
+;	A character number here is 9 bits: the status bar's sprite characters lie
+;	in the upper half of the sprites' table (rle.inc), bit 8 adds into the
+;	attributes' bit 0.  The digits' OAMs get their low byte later (_RLStatNumOAMs).
+	!__nt #= (((vmNUMDEF&$1FFF)>>4)&$100)
+	dw ((StatAmmoPosY+0)<<8)+(StatAmmoPosX+0),(%00111100<<8)+!__nt
+	dw ((StatAmmoPosY+0)<<8)+(StatAmmoPosX+15),(%00111100<<8)+!__nt
+	dw ((StatAmmoPosY+0)<<8)+(StatAmmoPosX+31),(%00111100<<8)+!__nt
 ;
-	dw ((StatHealthPosY+0)<<8)+(StatHealthPosX+0),(%00111100<<8)
-	dw ((StatHealthPosY+0)<<8)+(StatHealthPosX+15),(%00111100<<8)
-	dw ((StatHealthPosY+0)<<8)+(StatHealthPosX+31),(%00111100<<8)
+	dw ((StatHealthPosY+0)<<8)+(StatHealthPosX+0),(%00111100<<8)+!__nt
+	dw ((StatHealthPosY+0)<<8)+(StatHealthPosX+15),(%00111100<<8)+!__nt
+	dw ((StatHealthPosY+0)<<8)+(StatHealthPosX+31),(%00111100<<8)+!__nt
 ;
-	dw ((StatArmorPosY+0)<<8)+(StatArmorPosX+0),(%00111100<<8)
-	dw ((StatArmorPosY+0)<<8)+(StatArmorPosX+15),(%00111100<<8)
-	dw ((StatArmorPosY+0)<<8)+(StatArmorPosX+31),(%00111100<<8)
+	dw ((StatArmorPosY+0)<<8)+(StatArmorPosX+0),(%00111100<<8)+!__nt
+	dw ((StatArmorPosY+0)<<8)+(StatArmorPosX+15),(%00111100<<8)+!__nt
+	dw ((StatArmorPosY+0)<<8)+(StatArmorPosX+31),(%00111100<<8)+!__nt
 	endif
 
 
@@ -246,6 +254,11 @@ StatusBarDMXFer:	; deathmatch: its picture, then as below
 	dd StatusBarXFer0
 	dd vmFACEDEF
 	dw (32*4)
+	dw 0,0
+	dw xftVRAMF16+xftRAW
+	dd StatusBarXFer0
+	dd vmZERO1B
+	dw (2*32*2)
 	dw 0,0
 	dw xftRAM
 	dd RLStatNumDef
@@ -277,6 +290,12 @@ StatusBarXFer0:
 	dd StatusBarXFer0
 	dd vmFACEDEF
 	dw (32*4)
+	dw 0,0
+;
+	dw xftVRAMF16+xftRAW	; BG1's second map's rows 30-31, under player 1's bar: zero
+	dd StatusBarXFer0
+	dd vmZERO1B
+	dw (2*32*2)
 	dw 0,0
 ;
 	endif
@@ -730,13 +749,65 @@ _FacesDeadList:
 	%section(RL_STATUSBAR_DATA)
 RLStatusBarDef:
 	if !HUDBARS	; (split screen)
-	incbin "data/RLDATA/COMP/Status2P.def0"	; 12 lines, player 2's in rows 0-1, player 1's in 2-3 (tools/hudnums.py)
+	incbin "data/RLDATA/COMP/Status2P.def0"	; a bar: RLStatCharX x RLHudCharY characters, its lines 0-11 (tools/hudnums.py)
 RLStatusBarDMDef:	; the deathmatch's (tools/hudnums.py)
 	incbin "data/RLDATA/COMP/StatusDM.def0"
 RLHudIconsDef:	; the icons (tools/hudnums.py)
 	incbin "data/RLDATA/COMP/HudIcons.def0"
+;
+;	BG2's map after the views' rows, to the end of its 32 x 32: an empty
+;	row, a bar's RLHudCharY rows (the picture's characters one after the
+;	other, priority; past its width its first: never shown, the window ends
+;	with the picture), then empty rows (over view 1 in the upper half of the
+;	picture; the last two are BG1's first map's rows under player 1's bar: no
+;	priority).  Both players' bars are these rows (rlinit.asm, rlirq.asm).
+;
+RLStatusBarMap:
+	!__sbr #= RLViewsCharY
+	while !__sbr < 32
+		if !__sbr == RLBarRow
+RLStatusBarRows:	; (the bar's rows: the menus' map has a copy, rlmenus.asm)
+		endif
+		!__sbc #= 0
+		while !__sbc < 32
+			if !__sbr < RLBarRow || !__sbr >= RLBarRow+RLHudCharY
+				dw RLBlankChr2
+			elseif !__sbc < RLStatCharX
+				dw ((vmSTATDEF-vmCHR2)/(32/2))+$2000+((!__sbr-RLBarRow)*RLStatCharX)+!__sbc
+			else
+				dw ((vmSTATDEF-vmCHR2)/(32/2))+$2000
+			endif
+			!__sbc #= !__sbc+1
+		endwhile
+		!__sbr #= !__sbr+1
+	endwhile
+RLStatusBarMapE:
+	assert RLStatusBarMapE-RLStatusBarMap == RLStatMapRows*32*2, "RLStatusBarMap: BG2's rows in VRAM"
 	else	; (one player)
-	incbin "data/RLDATA/COMP/Status.def0"
+;	The 4-colour background: tools/statusbar.py from tools/hud/StatusBar4.png
+	incbin "build/gen/STATUS4.DEF0"
+;
+;	BG2's map at the status bar, RLStatCharY rows of 32: each place's character of
+;	the picture (places with the same pixels share one; + flips), palette RLStatPal,
+;	priority; past the picture's width its first place's character (never shown:
+;	the window ends with the picture).
+;
+RLStatusBarMap:
+RLStatusBarRows:
+	!__sbr #= 0
+	while !__sbr < RLHudCharY
+		!__sbc #= 0
+		while !__sbc < 32
+			if !__sbc < RLStatCharX
+				dw RLStatChr+$2000+(RLStatPal<<10)+readfile2("build/gen/STATUS4.MAP", 2+(((!__sbr*RLStatCharX)+!__sbc)*2))
+			else
+				dw RLStatChr+$2000+(RLStatPal<<10)
+			endif
+			!__sbc #= !__sbc+1
+		endwhile
+		!__sbr #= !__sbr+1
+	endwhile
+RLStatusBarMapE:
 	endif
 
 
@@ -770,8 +841,16 @@ RLStatKeysDef:
 ;
 	%section(RL_STATUSARMS_DATA)
 RLStatArmsDef:
+	if !RLDOOM2MONSTERS != 0	; (DOOM II) with the Super Shotgun's picture (tools/hudarms.py)
+	if !HUDBARS	; (split screen) in the bars' 12 lines (tools/hudnums.py)
+	incbin "build/gen/STATARMS2P.DEF0"
+	else	; (one player)
+	incbin "build/gen/STATARMS.DEF0"
+	endif
+	else
 	if !HUDBARS	; (split screen) in the bars' 12 lines (tools/hudnums.py)
 	incbin "data/RLDATA/COMP/StatArms2P.def0"
 	else	; (one player)
 	incbin "data/RLDATA/COMP/StatArms.def0"
+	endif
 	endif

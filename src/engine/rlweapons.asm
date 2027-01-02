@@ -229,59 +229,75 @@ WeaponFrameListsTable:
 ;
 ;	* * * * * * *       LIST OF IMAGES FOR EACH FRAME IN EACH WEAPON       * * * * * * *
 ;
+;	A frame: the indexes of its images in the weapon's ImageTable, then -1.
+;	Every OAM of a frame has a character of its own at vmWEAPONDEF
+;	(_RLBuildWeaponOAMData), so a frame's images take at most RLMaxCutSprCHRs
+;	OAMs together: checked here against the data set's weapon.
+;
+macro WeaponFrame(weapon, ...)
+	!__wfn #= 0
+	!__wfi #= 0
+	while !__wfi < sizeof(...)
+		dw <...[!__wfi]>
+		!__wfn #= !__wfn+readfile1("data/RLDATA/CUT/<weapon>/.miscdata", readfile2("data/RLDATA/CUT/<weapon>/.imagetbl", <...[!__wfi]>+itsMiscData)+imdOAMNum)
+		!__wfi #= !__wfi+1
+	endwhile
+	dw -1
+	assert !__wfn <= RLMaxCutSprCHRs, "<weapon>: a frame of !__wfn characters, more than the weapon's VRAM holds (rle.inc RLMaxCutSprCHRs)"
+endmacro
 WeaponFrameLists:
 	if !FXWEAPON	; (split screen)
 	%cached(_WeaponFrameLists, ((snestopc(realbase())&$00FFFFFF)+$400000))	; its GSU ROM address
 	endif
 WeaponFrameListFist:
-	dw 0,-1	; PUNGA0
-	dw 4,-1	; PUNGB0
-	dw 8,-1	; PUNGC0
-	dw 12,-1	; PUNGD0
+	%WeaponFrame(Fist, 0)	; PUNGA0
+	%WeaponFrame(Fist, 4)	; PUNGB0
+	%WeaponFrame(Fist, 8)	; PUNGC0
+	%WeaponFrame(Fist, 12)	; PUNGD0
 WeaponFrameListPistol:
-	dw 0,-1	; PISGA0
-	dw 4,12,-1	; PISGB0, PISFA0
-	dw 8,-1	; PISGC0
+	%WeaponFrame(Pistol, 0)	; PISGA0
+	%WeaponFrame(Pistol, 4, 12)	; PISGB0, PISFA0
+	%WeaponFrame(Pistol, 8)	; PISGC0
 WeaponFrameListShotGun:
-	dw 0,-1	; SHTGA0
-	dw 0,16,-1	; SHTGA0, SHTFA0
-	dw 0,20,-1	; SHTGA0, SHTFB0
-	dw 4,-1	; SHTGB0
-	dw 8,-1	; SHTGC0
-	dw 12,-1	; SHTGD0
+	%WeaponFrame(ShotGun, 0)	; SHTGA0
+	%WeaponFrame(ShotGun, 0, 16)	; SHTGA0, SHTFA0
+	%WeaponFrame(ShotGun, 0, 20)	; SHTGA0, SHTFB0
+	%WeaponFrame(ShotGun, 4)	; SHTGB0
+	%WeaponFrame(ShotGun, 8)	; SHTGC0
+	%WeaponFrame(ShotGun, 12)	; SHTGD0
 WeaponFrameListChainSaw:
-	dw 0,-1	; SAWGC0
-	dw 4,-1	; SAWGD0
-	dw 8,-1	; SAWGA0
-	dw 12,-1	; SAWGB0
+	%WeaponFrame(ChainSaw, 0)	; SAWGC0
+	%WeaponFrame(ChainSaw, 4)	; SAWGD0
+	%WeaponFrame(ChainSaw, 8)	; SAWGA0
+	%WeaponFrame(ChainSaw, 12)	; SAWGB0
 WeaponFrameListChainGun:
-	dw 0,-1	; CHGGA0
-	dw 4,12,-1	; CHGGB0, CHGFB0
-	dw 0,8,-1	; CHGGA0, CHGFA0
+	%WeaponFrame(ChainGun, 0)	; CHGGA0
+	%WeaponFrame(ChainGun, 4, 12)	; CHGGB0, CHGFB0
+	%WeaponFrame(ChainGun, 0, 8)	; CHGGA0, CHGFA0
 WeaponFrameListRocket:
-	dw 0,-1	; MISGA0
-	dw 8,4,-1	; MISFA0, MISGB0
-	dw 12,4,-1	; MISFB0, MISGB0
-	dw 16,4,-1	; MISFC0, MISGB0
-	dw 20,4,-1	; MISFD0, MISGB0
-	dw 4,-1	; MISGB0
+	%WeaponFrame(Rocket, 0)	; MISGA0
+	%WeaponFrame(Rocket, 8, 4)	; MISFA0, MISGB0
+	%WeaponFrame(Rocket, 12, 4)	; MISFB0, MISGB0
+	%WeaponFrame(Rocket, 16, 4)	; MISFC0, MISGB0
+	%WeaponFrame(Rocket, 20, 4)	; MISFD0, MISGB0
+	%WeaponFrame(Rocket, 4)	; MISGB0
 WeaponFrameListPlasma:
-	dw 0,-1	; PLSGA0
-	dw 8,-1	; PLSFA0
-	dw 12,-1	; PLSFB0
-	dw 4,-1	; PLSGB0
+	%WeaponFrame(Plasma, 0)	; PLSGA0
+	%WeaponFrame(Plasma, 8)	; PLSFA0
+	%WeaponFrame(Plasma, 12)	; PLSFB0
+	%WeaponFrame(Plasma, 4)	; PLSGB0
 WeaponFrameListBFG:
-	dw 0,-1	; BFGGA0
-	dw 4,0,-1	; BFGFA0, BFGGA0
-	dw 8,0,-1	; BFGFB0, BFGGA0
+	%WeaponFrame(BFG, 0)	; BFGGA0
+	%WeaponFrame(BFG, 4, 0)	; BFGFA0, BFGGA0
+	%WeaponFrame(BFG, 8, 0)	; BFGFB0, BFGGA0
 	if !RLDOOM2MONSTERS != 0
 WeaponFrameListSuperShotGun:	; (tools/wad2cut.py)
-	dw 0,-1	; SHT2A0
-	dw 0,4,-1	; SHT2A0, SHT2I0
-	dw 8,-1	; SHT2B0
-	dw 12,-1	; SHT2D0
-	dw 16,-1	; SHT2F0
-	dw 20,-1	; SHT2H0
+	%WeaponFrame(SuperShotGun, 0)	; SHT2A0
+	%WeaponFrame(SuperShotGun, 0, 4)	; SHT2A0, SHT2I0
+	%WeaponFrame(SuperShotGun, 8)	; SHT2B0
+	%WeaponFrame(SuperShotGun, 12)	; SHT2D0
+	%WeaponFrame(SuperShotGun, 16)	; SHT2F0
+	%WeaponFrame(SuperShotGun, 20)	; SHT2H0
 	endif
 
 ;

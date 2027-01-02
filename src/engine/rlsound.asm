@@ -182,9 +182,11 @@ _RIUTS2800:
 ;
 ;	(this port) Lines from here to the next IRQ's line (0: at or past it),
 ;	for a turbo block: its 3-byte groups take about a line each to be
-;	acknowledged (TSBlockLines for 111 bytes, with a margin).  mode 'Ax'; A.
+;	acknowledged (111 bytes: 36 to 51 lines, measured, and up to 4 for what
+;	follows it in the handler; TSBlockLines: the block must end before the
+;	IRQ that follows, which changes the layers shown).  mode 'Ax'; A.
 ;
-	TSBlockLines = 42
+	TSBlockLines = 56
 	; dbr 0
 	; dpr 0
 	; mode 'Ax'
@@ -205,6 +207,13 @@ _RLTSLinesLeft:
 	lda.w #RLVIntMidQ
 	bra ._s
 ._b:
+	if !TWOVIEWS	; (split screen: the bar IRQ)
+	cmp.w #lo16(_RLIRQBar2)
+	bne ._b3
+	lda.w #RLVIntBar2Q
+	bra ._s
+._b3:
+	endif
 	cmp.w #lo16(_RLIRQBottom)
 	bne ._t
 	lda.w #RLVIntBottomQ

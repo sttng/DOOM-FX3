@@ -450,7 +450,7 @@ _RLFP1600:
 	lms !rPObj,(MPPlayerObject&$FFFF)	; Player RLObject
 	endif
 	ibt !rMinX,#(((RLViewPixX/2)-16)>>1)	; Minimum Screen Column>>1
-	ibt !rMaxX,#((RLViewPixX/2)+16)	; Maximum Screen Column
+	iwt !rMaxX,#((RLViewPixX/2)+16)	; Maximum Screen Column (a word: 136 does not fit a signed byte)
 
 	%CACHEB(_RLFireProjectile)
 _RLFireProjectileAlign:	; @ALIGNMENT ABOVE!@
@@ -921,7 +921,7 @@ _RLFireGun2:
 	iwt !rTargetListPtr,#lo16(_RLTargetList-2)	; START of TargetList
 	ibt !rTObj,#0	; TObj
 	ibt !rMinX,#(((RLViewPixX/2)-16)>>1)	; Minimum Screen Column>>1
-	ibt !rMaxX,#((RLViewPixX/2)+16)	; Maximum Screen Column
+	iwt !rMaxX,#((RLViewPixX/2)+16)	; Maximum Screen Column (a word: 136 does not fit a signed byte)
 
 	%CACHEB(_RLFireGun)
 _RLFireGunAlign:	; @ALIGNMENT ABOVE!@
@@ -1220,7 +1220,7 @@ _RLFirePellets:
 	nop
 	move r5,r0
 _RLPL0600:
-	ibt r0,#((RLViewPixX/2)+PelletAssist)
+	iwt r0,#((RLViewPixX/2)+PelletAssist)
 	from r0
 	cmp r5
 	bge _RLPL1000

@@ -84,7 +84,7 @@ _TRW3S1400:
 ;
 ;	* * * * * * *       INITIALIZE WALLPLOTDATA POINTER       * * * * * * *
 ;
-	iwt !rWallPlotPtr,#lo16(_RLWalls)	; END of WallPlotData (FREE MEMORY)
+	lms !rWallPlotPtr,(VSegListEnd&$FFFF)	; END of WallPlotData (FREE MEMORY): after this view's VSegs
 	bra _TRW3S2000
 	nop
 
@@ -176,7 +176,7 @@ _TRW3S3000:
 ;
 ;	>>>   THE WALLPLOTDATA MUST STAY BELOW THE UNREAD PREWALLPLOTS   <<<
 ;
-;	(this port) The WallPlots grow up from _RLWalls towards the PreWallPlots,
+;	(this port) The WallPlots grow up from VSegListEnd towards the PreWallPlots,
 ;	which grow down from the ClipZones.  The VSegs are done from the last
 ;	(lowest PreWallPlots) up, so nothing below the end of this VSeg's
 ;	PreWallPlots (TRPreWallPlotPtr) is still needed.  When a WallPlot would

@@ -365,12 +365,14 @@ _TRW2S2600:
 ;	>>>   STOP WHEN THE PREWALLPLOTDATA COMES TOO CLOSE TO THE WALLPLOTDATA   <<<
 ;
 ;	(this port) PreWallPlots grow down from the ClipZone data, WallPlots
-;	(_RLBuildTraceWalls3) grow up from _RLWalls while the PreWallPlots are
+;	(_RLBuildTraceWalls3) grow up from VSegListEnd while the PreWallPlots are
 ;	read back; deep views (DOOM II MAP01) can make them meet.  The remaining
 ;	(farther) VSegs are marked clipped (left out); $C00 bytes stay free for
 ;	the WallPlots.  (R0 = Xs1/XsCount, kept)
 ;
-	iwt r13,#lo16(_RLWalls+$C00)	; (r13: rScaleF, set again below)
+	iwt r13,#$0C00	; (r13: rScaleF, set again below)
+	with r13	; (R1 = VSegListEnd, _TRW2S2200: where the WallPlots will start)
+	add r1
 	from !rWallPlotPtr
 	cmp r13
 	bcs _TRW2S2610
