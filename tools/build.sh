@@ -1,7 +1,11 @@
 #!/bin/bash
 # build.sh: make the title menus, the pause menu's menus and the start screen text (titlemenus.py,
 # menus.py dm, startscreen.py), assemble the music driver (music/drvasm.py: src/spc700/driver.asm
-# -> build/gen/MUSIC_D.C), place the sections and refresh the cached values until stable
+# -> build/gen/MUSIC_D.C), make the one-player status bar's 4-colour background (statusbar.py:
+# tools/hud/StatusBar4.png -> build/gen/STATUS4.DEF0, .MAP), the pause menu's skull a frame
+# at a time (menuskull.py -> build/gen/MENUSKULL.BIN) and the weapon pictures with the Super
+# Shotgun's (hudarms.py: tools/hud/SuperShotgun.png -> build/gen/STATARMS.DEF0, STATARMS2P.DEF0),
+# place the sections and refresh the cached values until stable
 # (layout.py, fixup.py: build/gen/), write the build id, check the graphics limits (gfxlimits.py)
 # and the two engines' sections (enginecheck.py lint), assemble doom.asm -> build/doom.sfc
 # (ASAR=<asar>; the assembler's output in build/asar<engine>.log), check the sections again from
@@ -15,7 +19,7 @@
 set -e
 cd "$(dirname "$0")/.."
 ASAR=${ASAR:-asar}
-# (the logs; generated: build/gen/MUSIC_D.C, layout.inc, layout_end.inc, cached0.inc, cached1.inc)
+# (build/: each step's log; build/gen/: the generated files)
 mkdir -p build/gen
 [ -f src/buildid.inc ] || echo '!BUILDID = $00000000' > src/buildid.inc
 # the title menus from tools/menus/Title*.png and the data set's slot menu (into data/)
@@ -30,6 +34,12 @@ export MERGED=${MERGED:-1}
 if [ "$MERGED" == 1 ]; then ENGINES="0 1"; else ENGINES=${SPLIT:-1}; fi
 # the music driver, the sound CPU's program (src/spc700/driver.asm), packed as the ROM holds it
 python3 tools/music/drvasm.py --asar "$ASAR" -o build/gen/MUSIC_D.C > build/drvasm.log
+# the one-player status bar's 4-colour background, from tools/hud/StatusBar4.png in the game palette's colours
+python3 tools/statusbar.py --data data -o build/gen/STATUS4.DEF0 > build/statusbar.log
+# the pause menu's skull, its two frames as they go to VRAM one at a time
+python3 tools/menuskull.py --data data -o build/gen/MENUSKULL.BIN > build/menuskull.log
+# the status bars' weapon pictures with the Super Shotgun's, tools/hud/SuperShotgun.png (DOOM II data sets use them)
+python3 tools/hudarms.py --data data -o build/gen/STATARMS.DEF0 --split build/gen/STATARMS2P.DEF0 > build/hudarms.log
 for i in 1 2 3 4 5 6 7 8; do
   before=$(cat build/gen/*.inc 2>/dev/null | md5sum)
   python3 tools/layout.py > build/layout.log

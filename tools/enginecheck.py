@@ -107,8 +107,7 @@ RAM_DIFFER = {      # labels both engines have at different addresses, and why
     '_RLWallPlots': "behind the visible objects' pool (28 objects, split screen 27: view 1's fill a screen buffer hole)",
     '_RLClipRange': "behind the visible objects' pool",
     '_RLFloorStart': "behind the visible objects' pool",
-    '_RLFloors': "behind _RLFloorStart, a byte per line of the view",
-    '_RLWalls': "behind _RLFloorStart, a byte per line of the view",
+    '_RLFloorStartE': "behind _RLFloorStart, a byte per line of the view",
 }
 
 def ram_labels(meta):

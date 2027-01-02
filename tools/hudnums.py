@@ -15,25 +15,26 @@ their 8 colours (ART/ScoreNum.rgb) -> the nearest of the palette's.  Their
 bottom line (11, a dark outline) is dropped: the digits take the bar's lines
 1-11.
 
-The bar (Status2P.def0, 27 x 4 characters, BG palette 0) is the cartridge's
-status bar picture (COMP/Status.def0) cut to 12 lines: its lines 0-10, then
-its bottom line 31 (the fields' dark edge).  Columns (new X -> the cartridge
-picture's X): the AMMO field 0-41 (8 columns cut from its middle), the HEALTH
-field 42-93 (2 columns added in its middle), the face's box (no face in the
-split screen) 94-128, stone as the fields, for the current weapon's picture,
-the keys' panel and the ARMOR field as they are.  The screen shows a bar's
-12 lines of its 2 character rows: player 2's bar (below view 2) their lines
-0-11 (rows 0-1 of the file), player 1's (above view 1) lines 4-15 (rows 2-3:
-the same, 4 lines lower); rlirq.asm turns the display on and off 4 lines
-nearer the views (RLHudCut).  StatusDM.def0 is the deathmatch's: the keys'
-panel stone too (the frags and the skull there).
+The bar (Status2P.def0, 30 x 2 characters, BG palette 0) is the cartridge's
+status bar picture (COMP/Status.def0, 216 pixels wide) cut to 12 lines, its
+lines 0-10, then its bottom line 31 (the fields' dark edge), and made 240
+wide.  Columns (new X -> the cartridge picture's X): the AMMO field 0-49 as
+it is, the HEALTH field 50-109 (10 columns of its middle twice), the face's
+box (no face in the split screen) 110-144, stone as the fields, for the
+current weapon's picture, the keys' panel 145-182 as it is and the ARMOR
+field 183-239 (8 columns of its middle twice).  Both players' bars are
+these characters: the screen shows their lines 0-11 (lines 12-15 are
+empty), below view 2 and, by BG2's scroll, above view 1 (rlirq.asm).
+StatusDM.def0 is the deathmatch's: the keys' panel stone too (the frags and
+the skull there).
 
 StatArms2P.def0: the cartridge's weapon pictures (COMP/StatArms.def0, 8 of
 32x16) with their pictured rows in rows 1-11 (the fist, the chainsaw and the
 BFG, taller, squeezed to 11).
 
-HudIcons.def0 (2 rows of 16 4bpp characters: icon k is the 16x16 sprite at
-characters 2k, 2k+1 / 16+2k, 17+2k): the WAD's CLIPA0, MEDIA0, ARM1A0 and
+HudIcons.def0 (24 4bpp characters: icon k is the 16x16 sprite at characters
+2k, 2k+1 / 16+2k, 17+2k; characters 8-15, empty here, are player 1's weapon
+picture's in VRAM): the WAD's CLIPA0, MEDIA0, ARM1A0 and
 M_SKULL1 area-averaged to fit their place (ICONS: width, rows 1-11), each in
 the OBJ palette that matches it best (the medikit's red cross drawn 6 x 6);
 hudicons.inc gives those palettes (!HUDPAL0-3).  Without --wad the icons are empty.
@@ -47,23 +48,22 @@ from wad import WAD
 
 OBJPAL = 6                      # the status bar digits' OBJ palette (rlstatus.asm)
 CG = 128 + OBJPAL * 16          # its first colour in CGRAM
-STATCHARX = 27                  # RLStatCharX
-KEYSX0, KEYSX1 = 129, 166       # the keys' panel (deathmatch: stone, its bevel and edge as the fields')
+STATCHARX = 30                  # RLStatCharX
+SRCCHARX = 27                   # the cartridge picture's characters a row
+KEYSX0, KEYSX1 = 145, 182       # the keys' panel (deathmatch: stone, its bevel and edge as the fields')
 # the icons: (lump, the width of their place: rlstatus.inc StatIcon*X), rows 1-11
 ICONS = (('CLIPA0', 9), ('MEDIA0', 16), ('ARM1A0', 16), ('M_SKULL1', 13))
 
 
 def srccol(x):
     """the bar's column x -> the cartridge picture's"""
-    if x <= 20: return x                    # AMMO 0-41: 8 columns cut from its middle
-    if x <= 41: return x + 8
-    if x <= 66: return x + 8                # HEALTH 42-93: cartridge 50-99, 2 columns doubled
-    if x <= 68: return x + 6
-    if x <= 93: return x + 6
-    if x == 94: return 100                  # the box: its bevel,
-    if x <= 127: return 168 + (x - 95)      #  the stone of the ARMOR field's,
-    if x == 128: return 99                  #  its right edge (the HEALTH field's)
-    return x
+    if x <= 74: return x                    # AMMO 0-49, HEALTH 50-109: cartridge 50-99,
+    if x <= 109: return x - 10              #  its columns 65-74 twice
+    if x == 110: return 100                 # the box: its bevel,
+    if x <= 143: return 168 + (x - 111)     #  the stone of the ARMOR field's,
+    if x == 144: return 99                  #  its right edge (the HEALTH field's)
+    if x <= 207: return x - 16              # the keys' panel 145-182, ARMOR 183-239: cartridge 167-215,
+    return x - 24                           #  its columns 184-191 twice
 
 
 def srcline(y):
@@ -90,40 +90,43 @@ def bars(rl):
     if os.path.exists(cart):        # (a data set an older version overwrote Status.def0 in: the cartridge's back)
         os.replace(cart, f)
     c = snescomp.decompress(open(f, 'rb').read())[0]
-    assert len(c) == STATCHARX * 4 * 32, 'Status.def0: not 27 x 4 characters'
+    assert len(c) == SRCCHARX * 4 * 32, 'Status.def0: not 27 x 4 characters'
     for name, dm in (('Status2P.def0', False), ('StatusDM.def0', True)):
-        d = bytearray(len(c))
-        for y in range(16):
-            sy = srcline(min(y, 11))        # (lines 12-15: never shown)
+        d = bytearray(STATCHARX * 2 * 32)
+        for y in range(12):                 # (lines 12-15 empty: above view 1 they lie on its first lines)
+            sy = srcline(y)
             for x in range(STATCHARX * 8):
                 sx = srccol(x)
                 if dm and KEYSX0 <= x <= KEYSX1:
                     sx = 100 if x == KEYSX0 else (99 if x == KEYSX1 else 168 + (x - KEYSX0 - 1))
-                v = getpx(c, sx, sy)
-                setpx(d, x, y, v)               # rows 0-1: player 2's (lines 0-11 shown)
-                if y + 4 < 16:
-                    setpx(d, x, y + 4 + 16, v)  # rows 2-3: player 1's (lines 4-15 shown)
-            if y < 4:
-                for x in range(STATCHARX * 8):
-                    setpx(d, x, y + 16, getpx(d, x, 0))
+                v = getpx(c, sx, sy, SRCCHARX)
+                assert v != 0, 'Status.def0: a transparent pixel in the bar (%d, %d): the view would show through' % (sx, sy)
+                setpx(d, x, y, v)
         open(os.path.join(rl, 'COMP', name), 'wb').write(snescomp.compress(bytes(d), 'best'))
+
+
+def fitrows(c, n=8):
+    """n weapon pictures of 32x16 (4 x 2 characters each: the n top rows, then the n bottom rows)
+    -> the same with their pictured rows in rows 1-11 (taller ones: rows dropped evenly)"""
+    W = n * 4                                   # characters per row
+    d = bytearray(len(c))
+    for w in range(n):
+        ys = [y for y in range(16) if any(getpx(c, w * 32 + x, y, W) for x in range(32))]
+        if not ys:
+            continue
+        y0, h = ys[0], ys[-1] - ys[0] + 1
+        m = min(h, 11)
+        for r in range(m):
+            sy = y0 + (r * h) // m              # (taller: rows dropped evenly)
+            for x in range(32):
+                setpx(d, w * 32 + x, 1 + (11 - m) // 2 + r, getpx(c, w * 32 + x, sy, W), W)
+    return d
 
 
 def arms(rl):
     c = snescomp.decompress(open(os.path.join(rl, 'COMP', 'StatArms.def0'), 'rb').read())[0]
     assert len(c) == 8 * 4 * 2 * 32, 'StatArms.def0: not 8 pictures of 4 x 2 characters'
-    W = 8 * 4                                   # characters per row: the top rows of all 8, then the bottom rows
-    d = bytearray(len(c))
-    for w in range(8):
-        ys = [y for y in range(16) if any(getpx(c, w * 32 + x, y, W) for x in range(32))]
-        if not ys:
-            continue
-        y0, h = ys[0], ys[-1] - ys[0] + 1
-        n = min(h, 11)
-        for r in range(n):
-            sy = y0 + (r * h) // n              # (taller: rows dropped evenly)
-            for x in range(32):
-                setpx(d, w * 32 + x, 1 + (11 - n) // 2 + r, getpx(c, w * 32 + x, sy, W), W)
+    d = fitrows(c)
     open(os.path.join(rl, 'COMP', 'StatArms2P.def0'), 'wb').write(snescomp.compress(bytes(d), 'best'))
 
 
@@ -208,6 +211,8 @@ def icons(rl, wadfn):
                     for e in (0, 1):
                         setpx(out, 2 * k * 8 + cx + d, cy + e, red, 16)
                         setpx(out, 2 * k * 8 + cx + e, cy + d, red, 16)
+    # the top halves, 8 empty characters (player 1's weapon picture's place in VRAM), the bottom halves
+    out = out[:8 * 32] + bytes(8 * 32) + out[16 * 32:24 * 32]
     open(os.path.join(rl, 'COMP', 'HudIcons.def0'), 'wb').write(snescomp.compress(bytes(out), 'best'))
     with open(os.path.join(rl, 'hudicons.inc'), 'w') as f:
         f.write('; the split screen\'s status bar icons\' OBJ palettes (generated by tools/hudnums.py)\n')
