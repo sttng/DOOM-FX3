@@ -1,4 +1,4 @@
-; DOOM for the Super Nintendo / Super FX 2 (GSU-2)
+; DOOM for the Super Nintendo / FX3 (the Super FX of The Ultimate DOOM cartridge)
 ; Reality Engine by Randy Linden, Sculptured Software 1995.
 ; Master assembly file for asar (https://github.com/RPGHacker/asar).
 ;

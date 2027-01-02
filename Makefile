@@ -1,4 +1,4 @@
-# DOOM for the Super Nintendo / Super FX 2 (GSU-2) with The Ultimate DOOM
+# DOOM for the Super Nintendo / FX3 (the Super FX of The Ultimate DOOM cartridge)
 #
 # One ROM per game (after make data; each in its own copy gamedata-<game>, written to roms/):
 #   make doomfx WAD=<DOOM.WAD>          make doom2 WAD=<DOOM2.WAD>        make tnt WAD=<TNT.WAD>
@@ -31,7 +31,7 @@
 #   make swset WAD=<DOOM1.WAD>
 #                        - the shareware set (Episode 1, 2 MB) on a copy of a DOOM data set
 #   make demo WAD=<DOOM2.WAD>
-#                        - DOOM II demo: MAP01-MAP03, 2 MB ROM, with the WAD's music converted
+#                        - DOOM II demo: MAP01-MAP03 (a 4 MB ROM: it ends past 2 MB), with the WAD's music converted
 #                          (on a copy of a DOOM II data set)
 #   make wadmusic WAD=<x.WAD>
 #                        - the WAD's music (title, intermission, the levels' songs) converted for
@@ -122,7 +122,7 @@ swset:
 	@mkdir -p build
 	bash tools/build.sh
 
-# DOOM II demo: MAP01-MAP03 only, 2 MB ROM (tools/mk2mb.py demo), on a copy of a DOOM II data set,
+# DOOM II demo: MAP01-MAP03 only (tools/mk2mb.py demo; the ROM ends past 2 MB: 4 MB), on a copy of a DOOM II data set,
 # with DOOM2.WAD's music (tools/music/wad2music.py)
 demo:
 	@test -n "$(WAD)" || { echo "usage: make demo WAD=<DOOM2.WAD>"; exit 1; }

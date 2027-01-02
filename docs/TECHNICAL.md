@@ -1,9 +1,9 @@
 # DOOM-FX: technical notes
 
 Details behind the [README](../README.md): the build, both engines in one
-ROM, the split screen, how the data is converted, the DOOM II and shareware
-sets, the engine's limits and speed-ups, the FX3, the memory map, save
-games, the music format and the tools.
+ROM, the screen, the split screen, how the data is converted, the DOOM II
+and shareware sets, the engine's limits and speed-ups, the FX3, the memory
+map, save games, the music format and the tools.
 
 ## Build
 
@@ -26,18 +26,34 @@ differ: their wall codebooks (`wallvq.py`) come from floating-point matrix
 products, which the BLAS rounds differently with the CPU's vector
 instructions.
 
-`tools/build.sh` assembles the music driver (`music/drvasm.py`), places the
-ROM sections and refreshes the cached values until stable (`layout.py`,
-`fixup.py`), writes the build id for save games, checks the graphics limits
-(`gfxlimits.py`) and the two engines' sections (`enginecheck.py`),
-assembles, then `romcheck.py` pads the ROM to 2 or 4 MB and sets the header
-and checksum. The build id is a CRC of the CPU's and the FX's sources, the
-generated layout and the level list; the sound CPU's code (`src/spc700/`)
-is not part of it.
+`tools/build.sh` makes the title menus, the pause menu's New Game and level
+select menus and the start screen's text (`titlemenus.py`, `menus.py dm` and
+`ls`, `startscreen.py`), assembles the music driver (`music/drvasm.py`),
+makes the one-player status bar's background, the menu skull's frames and
+the weapon pictures with the super shotgun's (`statusbar.py`,
+`menuskull.py`, `hudarms.py`), places the ROM sections and refreshes the
+cached values until stable (`layout.py`, `fixup.py`), writes the build id
+for save games, checks the graphics limits (`gfxlimits.py`) and the two
+engines' sections (`enginecheck.py`), assembles both engines and puts them
+together (`merge.py`), then `romcheck.py` pads the ROM to 2 or 4 MB and sets
+the header and checksum. Each step's log is in `build/`. The build id is a
+CRC of the CPU's and the FX's sources, the generated layout and the level
+list; the sound CPU's code (`src/spc700/`) is not part of it.
+
+A data set fits one layout of the engine: `RLLEV/levels.inc` gives the
+Super FX RAM address its level data was placed for (`!RLVERTEXBASE`; the
+vertex pointers in the level data are addresses), and the split screen's
+bars (`Status2P.def0`, `StatusDM.def0`) are as wide as the views. The
+converters make a data set for the source's layout (the address from
+`tools/sections.json`). One from a build with 216-pixel views is brought
+over with `python3 tools/wad2rl.py finalize --out <data>/RLLEV` (the build
+stops with this hint at a data set for another address) and `python3
+tools/hudnums.py --data <data> --wad <WAD>` (the bars; the build does not
+check them).
 
 ## Both engines in one ROM
 
-The one-player engine (the FX3 line's) and the split screen are one source.
+The one-player engine and the split screen are one source.
 Where they differ the code is `if !<flag> ; (split screen)`, `else ; (one
 player)`, `endif`, always in that order (`if !<flag> == 0` for code only the
 one-player engine has, `if !MERGED` for the ROM with both). The flag names
@@ -111,23 +127,17 @@ screen's own FX code is in `rlsplit.asm` (view 2, the players' turns) and
   screen has follows (`rlram1.asm`: player 2's controller and status
   values; `rlram7.asm` `RAM7B`: the slope table, whose size is the view's,
   then player 2's variables). Buffers sized by the weapon's sprites hold
-  the one-player 96 in both (`RLCutSprRAM`). The FX's screen buffer is 9
+  the one-player 96 in both (`RLCutSprRAM`). The FX's screen buffer is 10
   columns of 20 characters: rows 18–19 of each column are free in both
   engines (`RAM7C1`–`7`, the same variables), a split-screen view's rows
   9–17 too (`RAM7S0`, `RAM7S4`, `RAM7S7`: view 1's visible objects, the
   deathmatch variables, the radius damages' owners). The wall band buffer
   starts at `RAMIMAGEEND` in both. `enginecheck.py` stops the build when a
   variable both engines have is at two addresses; its `RAM_DIFFER` lists
-  the seven that are: the ends of `RAM1` and `RAM7B`, and the renderer's
+  the six that are: the ends of `RAM1` and `RAM7B`, and the renderer's
   lists behind the visible objects' pool (`_RLWallPlots`, `_RLClipRange`,
-  `_RLFloorStart`, `_RLFloors`, `_RLWalls`: 28 objects or 27, a byte per
-  line of the view).
-* **Maps:** both engines use the same VRAM layout: BG1's two maps of 22
-  rows (`vmMAP1`, `vmMAP1B`; the frame flip sets `BG1SC`) and BG2's map
-  behind the first (`vmMAP2`; the cartridge's BG2 map began at BG1's row
-  18, sharing its last four rows). A menu's map buffer
-  holds the views' 18 rows in both, the menu's 14 from row 2 (split
-  screen) or row 4 (one player), its blank in the others.
+  `_RLFloorStart` and its end: 28 objects or 27, a byte per line of the
+  view). The visible segments after them start at one address in both.
 * **The view:** the drawing code reads the view's own variables in both
   engines: `ViewObject` (the player object, for the BSP's visibility row),
   `ViewAutoMap`, `ViewInvul` (the invulnerability colour map) and
@@ -152,11 +162,14 @@ screen's own FX code is in `rlsplit.asm` (view 2, the players' turns) and
   (`RLVIntBottom`), both at dot 270 of their line in every frame
   (MesenCE); the middle one writes in
   the horizontal blank after `RLVIntMid`: the split
-  screen's player 2 colour; the one-player game's sub screen without OBJ
-  for the status bar (`TS`: the weapon's lower sprites
+  screen's player 2 colour, BG1 for view 2 and BG2's scroll of the lower
+  half; the one-player game's status bar (mode 4, BG2, its backdrop) and the
+  sub screen without OBJ there (`TS`: the weapon's lower sprites
   sit behind the status bar's BG2 and would blend into its colour; the top
-  IRQ puts OBJ back for the see-through weapon of the invisibility). An
-  IRQ's FX start waits for the top IRQ when fewer than 5 lines are left
+  IRQ puts OBJ back for the see-through weapon of the invisibility). The
+  split screen has one more before player 2's bar (`_RLIRQBar2`, *The split
+  screen*). An
+  IRQ's FX start waits for the next IRQ when fewer than 5 lines are left
   before it (`GSUStartLines`: the start's sound copies and the phase's end
   code take up to ~2.5 lines), and the main loop's poll reads the raster
   position with IRQs off (an IRQ handler latches it too).
@@ -164,7 +177,8 @@ screen's own FX code is in `rlsplit.asm` (view 2, the players' turns) and
   WRAM only while the FX3 is stopped (`rlsound.asm` `_RLStageTSound`; on
   the sd2snes the samples the SNES read from the ROM while the FX3 ran came
   out garbled); the top and middle IRQs send it from there when it ends
-  before the next IRQ, and switch the driver to its turbo mode only when a
+  before the next IRQ (`TSBlockLines`: 56 lines, a block takes 36 to 51),
+  and switch the driver to its turbo mode only when a
   block goes (so port 2 is never written twice without the driver's answer
   between).
 * **Driver serial number:** the driver answers each command with its
@@ -305,25 +319,152 @@ screen's own FX code is in `rlsplit.asm` (view 2, the players' turns) and
   round. After a stall of 40 VBlanks or more the next frame's step came
   from the bytes behind the table.
 
+## The screen
+
+The views and the status bars are 240 pixels wide in both engines (the
+cartridges': 216): one view of 240×144, or the split screen's two of 240×72.
+The views' five character sets take `$7080` of video RAM's `$8000` words
+(*Cartridge and memory map*). What is left holds everything else: the
+one-player status bar's background has 4 colours, the weapon 75 characters,
+VRAM holds one frame of the menu skull, BG1's maps are the views' rows only
+and BG2 has no map of its own.
+
+* **Three thirds of 10 character columns:** the engine keeps a screen X in a
+  byte, so a view is at most 256 pixels wide; with three equal thirds of
+  whole characters that is 240.
+* **The same scale, more to the sides:** `RLFocalX` (108 pixels for a world
+  unit at distance 1) is the 216-pixel view's, so everything is as large on
+  screen as on the cartridge; the 12 pixels more on each side widen the
+  view from 90 to 96 degrees. `ScreenXAngleTable` (a column's angle) is
+  worked out in the source for `RLViewPixX`.
+* **The left sightline:** the BSP walk leaves out what lies wholly outside
+  two sightlines from the player (`_RLBSPSight`, `SightRayTable`). The
+  table's left one is 46.5 degrees from the view's middle, 1.5 degrees
+  outside a view that ends at 45; its right one is at 64.6. This view ends
+  at 48, so the left sightline is read `RLSightLeft` (9) entries further on
+  in the table: 49.7 degrees, as far outside the view. The build stops when
+  `RLSightLeft` is too small for `RLViewPixX`.
+* **Messages** are three parts of 10 characters, one in each third.
+* **Layers:** BG1 is the views, in 256 colours; BG2 the status bars and,
+  while the game is paused, the menu. BG1's two maps are the views' 18 rows
+  (`vmMAP1`, `vmMAP1B`; the frame flip sets `BG1SC`). BG2's map is BG1's
+  first one: its rows follow the views' in the same 32×32 (`vmSTATMAP`).
+  The IRQs set which layers are shown on which lines (`TM`).
+
+### The one-player status bar
+
+The background is `tools/hud/StatusBar4.png`, 240×32 pixels, 30×4
+characters: the three colours of BG palette 2 (CGRAM 9, 10, 11: `4A4A4A`,
+`8C8C8C`, `313131`) and one more colour of any value, which becomes pixel
+value 0, transparent. `statusbar.py` reads it at every build and stops at
+another colour. Places of 8×8 pixels that are the same share one character,
+also when one is the other mirrored left-right or upside down; VRAM has room
+for 48 different characters of 16 bytes (the picture has 40:
+`build/statusbar.log`), and the build stops at more. Digits, face, arms and
+keys are sprites; their places, in pixels from the picture's left edge
+(`rlstatus.inc`): ammo 10, health 60, face 111, keys 141 / 153 / 164, arms
+141, armor 184.
+
+| IRQ | where | writes |
+|---|---|---|
+| bottom | in the blank | mode 3, BG1 + sprites (`TM` `$11`), CGRAM 0 = the palette's entry 0 |
+| middle | the horizontal blank before the status bar's first line | BG2 + sprites (`TM` `$12`), mode 4, no sprites on the sub screen, CGRAM 0 = the palette's entry 3 (`CECECE`) |
+
+* **Mode 4** gives BG2 four colours a character; BG1 stays 256 colours. It
+  reads one row of BG3's map as offsets of BG2's columns: BG1's first map's
+  first row, character numbers without attributes, so none.
+* **The labels** are the picture's transparent pixels: the backdrop, CGRAM
+  0, shows there. The game draws in colour 0 too (a few wall textures: the
+  palette's entry 0 is `AD7373`), so CGRAM 0 is the labels' colour on the
+  status bar's lines only. The tint (hit, pickup, radiation suit) is added
+  to the backdrop as well (`CGADSUB`).
+* **The middle IRQ's** six writes land in that horizontal blank: the first
+  54 to 55 dots before the status bar's first line starts, the last 12.5
+  before (MesenCE, every frame of a run: 1,950 on E4M2, 1,803 on TNT MAP12).
+  It runs in the pause menus too.
+
+### Pause menus
+
+A menu is BG2 over the views. Its map buffer holds the views' 18 rows in
+both engines: the menu's 14 from row 2 (split screen) or row 4 (one player),
+its blank in the others. While a menu is open BG2 shows a map of its own, in
+the character sets that are not shown then, after the menu's characters
+there (`vmMENUMAPAB` `$2800` or `vmMENUMAPDE` `$6C00`, `rlmenus.inc`): the
+buffer's rows, then a copy of the status bar's rows where the game's map has
+them, so BG2's scroll is the game's. BG2 goes to that map when the first
+menu's map is loaded and back to the game's when the menus end.
+
+The menus' HDMA: channel 5 BG2's characters (the menu's over the views, the
+game's at the status bar), channel 6 `TM` (a menu's table; the status bar's
+entries are the game's values), channel 3 BG2's scroll. A menu's map is 216
+pixels wide: over the views' lines the scroll puts it in the middle of the
+picture (`_RLMenuHDMAHOFS`; one player `BG2HOFS`, split screen `BG2HOFS` and
+`BG2VOFS`). The split screen rewrites a menu's `TM` table for its lines
+(`_RLMenuTMSplit`): player 1's bar first, the views 16 lines longer. The
+skull is sent to VRAM a frame at a time, from the ROM, when it changes
+(`menuskull.py`: both frames unpacked, `build/gen/MENUSKULL.BIN`).
+
+### Tested
+
+In MesenCE's FX3 mode (ares has no FX3), one player and split screen:
+
+* **Play:** 600 rendered frames of three levels of each of the six ROMs,
+  walking, turning and shooting. With the time step pinned, objects, sectors
+  and the players' places, angles and health are in every frame those of the
+  same run with 216-pixel views.
+* **Menus and screens:** the pause menus from opening to closing (main menu,
+  New Game, Multiplayer, skill, episode, Save Game and its slots, the level
+  select), a game saved and loaded, a level's end (tally, next level's
+  screen, next level), the automap, a deathmatch from its menus into the
+  game; DOOM and DOOM II.
+* **The super shotgun's picture:** every weapon raised and fired (the
+  weapons cheat) in DOOM II, TNT, Plutonia and the DOOM II demo, by both
+  players in the split screen (DOOM II, TNT).
+
 ## The split screen
 
-* **Views:** two 216×72 views (9 character rows each) between the two
-  status bars (BG2 rows 0–1 and 20–21; digits, icons and keys are OAMs).
-  A bar shows the 12 lines of its 2 rows next to its view (`RLHudCut`):
-  the display comes on 4 lines later and goes off 4 earlier than the
-  176-line layout; player 1's rows use the bar picture's rows 2–3, the
-  same picture 4 lines lower (`hudnums.py`). The FX3
-  draws six half-thirds a frame (view 1's A, B, C, then view 2's); the
-  upload sends them in pairs, one character set each, [1A 1B] [1C 2A]
-  [2B 2C], the last pair to the set both maps share (`rlinit.asm`). It also
-  draws each player's weapon into its view (`rldrawp.asm`, `wad2pspr.py`).
+* **Views:** two 240×72 views (9 character rows each) between the two
+  status bars. The FX3 draws six half-thirds a frame (view 1's A, B, C, then
+  view 2's); the upload sends them in pairs, one character set each,
+  [1A 1B] [1C 2A] [2B 2C], the last pair to the set both maps share
+  (`rlinit.asm`). It also draws each player's weapon into its view
+  (`rldrawp.asm`, `wad2pspr.py`).
+* **Status bars:** a bar is 12 lines of the cartridge's status bar picture
+  made 240 wide (`hudnums.py`: the AMMO field as it is, 10 columns of the
+  HEALTH field's middle and 8 of the ARMOR field's twice), in 16 colours:
+  30×2 characters, their lines 12–15 empty and not shown (`RLHudCut`).
+  Digits, icons, keys and the weapon's picture are sprites. Both players'
+  bars are the same 60 characters and the same two rows of BG2's map, which
+  its vertical scroll puts on each player's lines:
+
+  | lines | shown | BG2's scroll puts |
+  |---|---|---|
+  | player 1's bar, view 1 | BG1, BG2, sprites (`TM` `$13`) | the bar's rows on player 1's lines, the empty rows after them over view 1 |
+  | view 2 | BG1, sprites (`$11`) | |
+  | player 2's bar | BG2, sprites (`$12`) | the bar's rows on player 2's lines |
+
+  BG2's rows in BG1's first map's 32×32: row 18 empty, 19–20 the bar, 21–31
+  empty (its empty character is player 1's spare key character). Under
+  player 1's bar BG1 shows its maps' rows 30–31: in the first map BG2's
+  empty rows (no priority), in the second zero words. They lie behind the
+  bar, whose characters have priority and no transparent pixel in their 12
+  lines (`hudnums.py` stops at one). Places, from the bar's left edge
+  (`rlstatus.inc`): ammo icon 6, digits 16; health 56, 74; weapon picture
+  111; keys 149 / 161 / 172 (deathmatch: skull 147, frags 162); armor 188,
+  206.
 * **Player 2:** the engine plays one player at a time. After player 1's turn
   in a frame, `_RLSwapPlayers` exchanges the player variables with
   `P2Save` and the player and weapon code runs again (`rlsplit.asm`).
   `P2Carry` takes player 2's inventory to the next level (`rage.asm`).
-* **IRQs:** the top one turns the display on before player 1's status bar,
+* **IRQs:** the top one turns the display on before player 1's status bar;
   the middle one writes player 2's colour (`COLDATA`) in the horizontal
-  blank after view 1; the bottom IRQ sets player 1's in the blank.
+  blank after view 1's last line, with BG1 and sprites for view 2 and BG2's
+  scroll of the lower half (in the pause menus the scroll only); the bar
+  IRQ (`_RLIRQBar2`), in the horizontal blank after view 2's last line,
+  shows BG2 and sprites for player 2's bar; the bottom IRQ sets player 1's
+  colour, both layers and the scroll of the upper half in the blank. The
+  middle and the bar IRQ's writes land in those blanks in every frame of a
+  run (MesenCE: 1,923 on E4M2, 1,782 on DOOM II MAP01).
 
 ## Converting from a WAD
 
@@ -406,9 +547,12 @@ make wadsfx    WAD=DOOM.WAD [FULL=1]                            # make fx3sfx
   puts them into the data set; `make data`, `wadart`, `fx3art`, `doom2set`,
   `swset` and `doomfx` run it (`PNGMENUS=` leaves them out).
 * **Weapons** (`wad2cut.py --weapons`; the CUT format is described there,
-  `wad2cut.py show` renders a weapon): the PC frames at the 216/320 view
-  scale, clipped at the view bottom, each 8×8 tile with its best palette; a
-  frame too big for its tile budget is shrunk.
+  `wad2cut.py show` renders a weapon): the PC frames at the cartridge's
+  scale (216/320), clipped at the view bottom, each 8×8 tile with its best
+  palette. A frame has a character in VRAM for each of its tiles, 75 at most
+  (`RLMaxCutSprCHRs`; the largest, the BFG firing, takes 74): the converter
+  shrinks a bigger one, and `rlweapons.asm` checks every frame of the data
+  set's weapons when assembling.
 * **Sound effects** (`wad2soundfx.py`): the WAD sounds resampled, cut and
   levelled as the cartridge did, stored as BRR (`brr.py`). A look-ahead
   limiter keeps them below full scale (the matched gain would clip most WAD
@@ -491,7 +635,15 @@ reworked skies: `TNT_SKIES`, `PLUTONIA_SKIES`.
   | Boss brain, shooter | monsters appear at random spots; killing it ends the game | no cubes; DOOM's finale text |
 
 * **Super shotgun** (weapon type 16): 2 shells, 20 pellets with twice the
-  shotgun's spread (*Shotgun pellets*), its own frames from the WAD; between shotgun and chainsaw in the weapon cycle.
+  shotgun's spread (*Shotgun pellets*), its own frames from the WAD; between
+  shotgun and chainsaw in the weapon cycle. Its picture in the status bars
+  is `tools/hud/SuperShotgun.png`: 32×16 pixels on a transparent background,
+  in the colours of the weapon pictures' sprite palette (CGRAM 144–159;
+  another colour becomes the nearest of them). `hudarms.py` puts it behind
+  the data set's eight pictures at every build (`build/gen/STATARMS.DEF0`;
+  for the split screen, in the bars' rows 1–11, `STATARMS2P.DEF0`); the
+  engine takes the nine with `!RLDOOM2MONSTERS` (2,304 bytes of RAM in bank
+  `$7F`; eight: 2,048).
 * **Walls:** a wall set chosen for the maps (`--map-walls`, `wallset.py`):
   252 slots picked by visual likeness to the WAD textures, stored as 2×4
   blocks indexed into per-group 256-block codebooks (wall format 3,
@@ -549,6 +701,10 @@ core, MesenCE's FX3 mode).
   `--wad` it rebuilds the three walls whose texture the shareware WAD lacks
   (PIPE4, ROCKRED3, STARG2) from the texture the maps use there (PIPE2,
   REDWALL1, STARG3).
+* `tools/mk2mb.py demo` (`make doom2demo WAD=DOOM2.WAD`, after `make
+  doom2`): a copy of the DOOM II data set cut to MAP01–MAP03, after which
+  the game ends (`roms/DOOM2-DEMO-FX.sfc`). Its 1.8 MB end past 2 MB, so the
+  ROM is 4 MB.
 * **Everything from the WAD** except the engine, the music, the status bar,
   the palette, the list of wall slots and the title, menus and fonts below:
   maps, walls, sprites, intermission picture, order screen, sound effects and
@@ -578,8 +734,9 @@ for your own use.
   the GamePak ROM when the rest needs the room.
 * Fixed objects: 180 per map (`MaxRLFObjects`). Movable objects: sized per
   data set, at most 300.
-* Per frame: 127 visible sectors; the BSP area list is filled in chunks so
-  nothing is left out; floors/ceilings, wall pieces, wall and floor plot data
+* Per frame: 127 visible sectors and, a view, 256 visible segments (the
+  original: 168) and 28 visible objects (split screen: 27); the BSP area
+  list is filled in chunks so nothing is left out; floors/ceilings, wall pieces, wall and floor plot data
   share the plot data room and stop before they overrun other data (what does
   not fit is left out for that frame; the original had a fixed array of 40
   floors/ceilings and no check).
@@ -590,19 +747,24 @@ for your own use.
 ## Speed
 
 Frame rates in MesenCE's FX3 mode (cart type `$17`/`$18`: 4× the Super FX 2
-clock), Hurt Me Plenty, 600 rendered frames of `dettest.py` input:
+clock), Hurt Me Plenty, 600 rendered frames of `dettest.py` input (a restart
+after the player's death left out):
 
 | game | level | fps |
 |---|---|---|
-| DOOM-FX | E1M1, E3M6, E4M5 | 20.0, 20.0, 20.0 |
-| DOOM II | MAP01, MAP15, MAP29 | 19.1, 20.0, 20.0 |
-| TNT | MAP01, MAP12, MAP28 | 20.0, 20.0, 20.0 |
-| Plutonia | MAP01, MAP11, MAP32 | 20.0, 20.0, 20.0 |
-| Shareware | E1M1, E1M4, E1M8 | 20.0, 20.0, 20.0 |
+| DOOM-FX | E1M1, E3M6, E4M5 | 20.0, 19.8, 19.8 |
+| DOOM II | MAP01, MAP15, MAP29 | 19.8, 19.9, 19.4 |
+| TNT | MAP01, MAP12, MAP28 | 19.7, 19.8, 19.7 |
+| Plutonia | MAP01, MAP11, MAP32 | 20.0, 19.9, 20.0 |
+| Shareware | E1M1, E1M4, E1M8 | 20.0, 19.8, 20.0 |
 
-The FX is busy 2–4 % of the time; the frame rate is set by the transfer to
-video RAM (*The FX3*, below). What makes the renderer faster than the
-original's:
+The slowest level found is E4M2: 17.1 with this input, 15.0 standing at its
+start; the split screen makes 19.3 on E1M1 (16.5 standing at its start) and
+14.0 on E4M2 (11.2). The FX runs 20 % of the time on E1M1 and 33 % on E4M2
+(split screen: 36 % and 46 %; `MESEN_GSU_IDLE`). The frame rate is set by the
+transfer to video RAM (*The FX3*, below) more than by the FX: with an FX ten
+times as fast (`--gsuclock 1000`) E4M2 makes 18.3, the split screen 18.5
+there. What makes the renderer faster than the original's:
 
 * **Wall band buffer:** walls are drawn 8 pixels wide into a buffer and
   plotted row by row, so the pixel cache never reads back the screen.
@@ -635,7 +797,7 @@ original's:
   screen's top lines black. `CONFIG` keeps the FX IRQ masked (MesenCE
   still raises one).
 * **Screen thirds to VRAM** (`rlirq.asm` `_RLCopyThird`, `_RIBStream`): the
-  FX draws each third of the view (9 columns, 10 368 bytes) into one buffer;
+  FX draws each third of the view (10 columns, 11 520 bytes) into one buffer;
   it is copied strip by strip into a ring of 24 strips in WRAM
   (`$7E:8000-$EBFF`, the save code's work area, unused while a level runs).
   Each blank sends as much of the ring as fits before the top IRQ (one DMA
@@ -643,16 +805,15 @@ original's:
   character set of the view being built and may be split over two blanks;
   C goes to the set both views share, so it goes whole, in one blank, with
   the flip. The flip only sets BG1SC: both views' maps stay in VRAM
-  (`vmMAP1` `$7000`, `vmMAP1B` `$7C00`). The next frame's A follows in the
+  (`vmMAP1` `$7400`, `vmMAP1B` `$7C00`). The next frame's A follows in the
   same blank; the top IRQ then does what follows each third (vars swap after
   A, joypad after B, frame done after C).
 * **Why 20 fps:** the blank (lines 200–22) has room for about 82 lines of
-  DMA, 13 KB; a frame is 3 × 10 368 bytes. After A and B, C fits in the rest
+  DMA, 13 KB; a frame is 3 × 11 520 bytes. After A and B, C fits in the rest
   of a blank only when B ended early, so a frame takes three blanks. Faster
-  frames would need either a third character set (no room in VRAM: 6 × 10 KB
-  plus the status bar, weapon and maps is more than 64 KB), a C split over
-  two blanks (the right third tears for a field), or a smaller view
-  (216×136 would give ~28 fps).
+  frames would need either a sixth character set, a C for each view (no
+  room in VRAM: six sets are 69 KB of its 64), a C split over two blanks
+  (the right third tears for a field), or a smaller view.
 * **FX speed vs. the vars swap:** a frame's tasks phase starts only after
   the previous frame's A was sent and its vars swapped (`TQMiscTokens`), so
   the sounds and status of each frame reach the CPU.
@@ -678,15 +839,44 @@ first 3 MB also at `$40-$6F` (the FX too) and the first 2 MB as LoROM at
 | `$71:AF00-$CFFF` | the walls' colour maps (33 × 256 bytes), copied from ROM at level start |
 | `$71:D000-$FFFF` | save games (12 KB, battery backed) |
 
-| VRAM (words) | contents |
-|---|---|
-| `$0000-$653F` | the view's character sets: A, B, C (shared), D, E (5 × `$1440`) |
-| `$6540-$6FFF` | status bar, face, numbers, arms, keys |
-| `$7000-$72BF` | view 0's map (BG1, 22 rows) |
-| `$72C0-$757F` | BG2's map: the status bar or bars, the menus over the views |
-| `$7580-$7B7F` | weapon sprites (split screen: the status bars' icons at `$7600`) |
-| `$7C00-$7EBF` | view 1's map |
-| `$7F80-$7FFF` | menu skull (in the menus) |
+In bank `$70`:
+
+* **The screen buffer** is 10 columns of 20 characters in both engines
+  (`RLBufCharX`: a third of the view); variables lie in its rows that are
+  not shown (*Both engines in one ROM*), and the sectors start after the
+  last column's rows that are (`RAM7D`, `tools/sections.json`).
+* **The lines' counts** (a byte a line: the frame it was last seen in) lie
+  in the high bytes of the rotated vertexes' Y, which the engine does not
+  use (`_RLLineRLCounts`, `rlmisc.asm`).
+* **The visible segments** (`_RLVSegList`, 256 of 62 bytes) lie after the
+  lists of the objects, the trace and the draw. The plot data starts where
+  a view's list ends (`VSegListEnd`), so a view with few segments leaves
+  their room to the plots. The game logic's lists share the segments'
+  memory; the area and segment list follows the longest segment list.
+
+Video RAM (words): the views' five character sets, A, B, C (both views'),
+D, E, a third of 10 × 18 characters of 64 bytes each, end at `$7080`. From
+there:
+
+| one player | | split screen | |
+|---|---|---|---|
+| `$7080` | keys (3), a spare character | `$7080` | player 1's keys (3), a spare character (BG2's empty one) |
+| `$70C0` | digits 0, 1: top halves | `$70C0` | digits 0, 1: top halves |
+| `$7100` | face (12) | `$7100` | player 2's keys (3), a spare one, its weapon picture (8) |
+| `$71C0` | digits 0, 1: bottom halves | `$71C0` | digits 0, 1: bottom halves |
+| `$7200` | digits 2–9 | `$7200` | digits 2–9 |
+| `$7400` | BG1's first map: 18 rows | `$7400` | BG1's first map: 18 rows |
+| `$7640` | BG2's rows: the status bar's 4 | `$7640` | BG2's rows: an empty one, the bar's 2, 11 empty |
+| `$76C0` | weapon (75) | `$7800` | the bars' picture (60 characters of 32 bytes) |
+| `$7B70` | arms (8), a spare character | `$7BC0` | menu skull (4) |
+| `$7C00` | BG1's second map: 18 rows | `$7C00` | BG1's second map: 18 rows |
+| `$7E40` | menu skull (4) | `$7E40` | icons' top halves (8), player 1's weapon picture (8), icons' bottom halves (8) |
+| `$7E80` | the status bar's picture (up to 48 characters of 16 bytes) | `$7FC0` | 64 zero words (the second map's rows 30–31) |
+
+A digit is a 16×16 sprite (characters n, n+1, n+16, n+17), so the digits lie
+in pairs of rows of the sprites' 16-wide character table; the split screen's
+icons likewise. The status bars' sprite characters are in the upper half of
+that table (character numbers of 9 bits).
 
 `tools/regions.json` lists what goes into the CPU-only ROM; a data set's own
 `data/regions.json` replaces it (the 2 MB builds: none).
@@ -786,14 +976,17 @@ doom.asm            master file: mapper, settings, module list
 src/macros.inc      asar replacements for xa/xl features, project macros
 build/gen/          generated by tools/build.sh: layout.inc (section placement, layout.py),
                     cached0.inc / cached1.inc (each engine's cached values, fixup.py),
-                    MUSIC_D.C (the music driver, packed: music/drvasm.py)
-src/include/        the original headers + levels.inc, savegame.inc, rumble.inc, d2sfx.inc,
-                    gibs.inc
+                    MUSIC_D.C (the music driver, packed: music/drvasm.py), the status bar's
+                    background, the menu skull's frames and the weapon pictures
+                    (statusbar.py, menuskull.py, hudarms.py)
+src/include/        the original headers + levels.inc, exmy.inc, dmlevels.inc, savegame.inc,
+                    rumble.inc, d2sfx.inc, gibs.inc
 src/spc700/         the sound CPU: driver.asm, the cartridge's music driver as source
                     with this port's changes
-src/engine/         the original modules + savegame.asm, cheats.asm, rumble.asm, order.asm;
-                    startscreen.asm replaces legal.asm, exmy.asm the e1my/e2my/
-                    e3my.asm level modules
+src/engine/         the original modules + savegame.asm, cheats.asm, rumble.asm, order.asm,
+                    handover.asm and the split screen's rlsplit.asm, rldrawp.asm and
+                    rlpspr.asm; startscreen.asm replaces legal.asm, exmy.asm the
+                    e1my/e2my/e3my.asm level modules
 data/               generated game data (not distributed)
 tools/              build, conversion and test tools
 tools/doomfx-src/   the files of the DOOM-FX source release `make data` reads
@@ -814,11 +1007,14 @@ Every script's header has the details and its usage.
 
 | Build (`make`, `tools/build.sh`) | |
 |---|---|
-| `build.sh` | the build: layout, cached values, build id, graphics check, section checks, asar (both engines), ROM check |
+| `build.sh` | the build: generated menus and pictures, music driver, layout, cached values, build id, graphics check, section checks, asar (both engines), ROM check |
 | `enginecheck.py` | the two engines' sections: `lint` (the section switches in blocks on `!SPLIT` and its four flags) and `syms` (labels' sections in both engines, FX code in code sections, `iwt r15` within the bank, one RAM map) |
 | `layout.py` | the "linker": places the ROM sections (`regions*.json`, `sections.json`, `merged.json`), writes `build/gen/layout.inc` |
 | `merge.py` | both engines' ROMs into one (`build/merged.json` from `layout.py`) |
 | `fixup.py` | keeps `build/gen/cached<engine>.inc` current: the GSU alignment pads, constants and `ds` sizes asar cannot compute in place (`%align_pad`, `%cached`, `%cachedds`; the asserts check them). The sources are never rewritten. |
+| `statusbar.py` | the one-player status bar's background from `tools/hud/StatusBar4.png` (`build/gen/STATUS4.DEF0`, `.MAP`) |
+| `menuskull.py` | the menu skull's two frames as they go to VRAM (`build/gen/MENUSKULL.BIN`) |
+| `hudarms.py` | the status bars' weapon pictures with the super shotgun's, `tools/hud/SuperShotgun.png` (`build/gen/STATARMS.DEF0`, `STATARMS2P.DEF0`) |
 | `gfxlimits.py` | checks walls and sprites against the engine's limits; holds the wall/sprite bank lists |
 | `romcheck.py` | pads the ROM to 2 or 4 MB, checks the header, sets the checksum |
 
@@ -828,7 +1024,7 @@ Every script's header has the details and its usage.
 | `rules.py` | the WAD conversion rules in `tools/rules/`: `install` into a data set (with `DOOM.WAD`'s palette and texture signatures), `export` learned ones, `check` |
 | `fx3_gfx.py` | walls, sprites and colour maps from a cartridge ROM, rebuilt in the engine's format |
 | `fx3_convert_levels.py` | the 36 FX3 levels as level data files and `levels.inc` |
-| `menus.py` | `build`: the pause/save/load menus from the cartridge's lettering; `retouch`: puts in `tools/menus/*.png`; `dm`: the pause menu's New Game / Multiplayer / Deathmatch / level select menus (`build.sh` runs it) |
+| `menus.py` | `build`: the pause/save/load menus from the cartridge's lettering; `retouch`: puts in `tools/menus/*.png`; `dm`: the pause menu's New Game / Multiplayer / Deathmatch menus; `ls`: its *Which Level?* line and the level select menu (`build.sh` runs both) |
 | `hudnums.py` | the split screen's 12-line status bars: pictures, digits, weapon pictures and the icons from the WAD (`Status2P.def0`, `StatusDM.def0`, `StatNum2P.def0`, `StatArms2P.def0`, `HudIcons.def0`, `hudicons.inc`) |
 | `wad2pspr.py` | the split screen's weapons, drawn into the views, from the WAD |
 | `titlemenus.py` | the title menus (New Game / Load Game, Single Player / Multiplayer, Cooperative / Deathmatch, skill, episode, monsters, level, slots) for `title.asm`; `build.sh` runs it |
@@ -860,7 +1056,7 @@ Every script's header has the details and its usage.
 | Tests and analysis | |
 |---|---|
 | `mesenrun/` | the headless MesenCE runner (`mesenrun.cpp`, `build.sh`; `tools/mesence-doomfx.patch`: the 4 MB map and the GSU probes) |
-| `aresrun/` | the headless ares runner for the 2 MB ROMs (`main.cpp`, `build.sh`, `ares-probes.patch`) |
+| `aresrun/` | the headless ares runner (`main.cpp`, `build.sh`, `ares-probes.patch`), for Super FX 2 ROMs: ares has no FX3, so it runs none of this repository's |
 | `test/dettest.py` | deterministic play test: hashes, screenshots, RAM dumps, profiles |
 | `test/det_suite.sh` | `dettest.py` on several levels, compared with a baseline |
 | `test/savetest.py` | save and load through the pause menu, checked byte for byte |
@@ -888,9 +1084,10 @@ source>`; set `MESENRUN`). MesenCE continues the archived Mesen 2; its
 Super FX timing differs slightly, so results from the two do not compare
 frame for frame. MesenCE runs these ROMs in its FX3 mode (cart type `$18`).
 
-* `test/dettest.py`: deterministic play — pins the frame time, hashes the game
-  state every rendered frame, takes screenshots and RAM dumps; options for
-  menus, level, skill, joypad and mouse input, GSU profiling.
+* `test/dettest.py`: deterministic play — pins the frame time and the buttons to
+  the rendered frame, hashes the game state every rendered frame, takes
+  screenshots and RAM dumps; options for menus, level, skill, joypad and mouse
+  input, GSU profiling.
 * `test/det_suite.sh`: `dettest.py` on 5 levels (`LEVELS="0 1 7"`: those a change
   touches), each level's result, and `--compare` against a baseline.
 * `test/savetest.py ROM NAME LEVEL...`: save and load through the pause menu, every
@@ -900,5 +1097,4 @@ frame for frame. MesenCE runs these ROMs in its FX3 mode (cart type `$18`).
   ROM/RAM bus, per frame and per GSU address (`MESEN_GSU_IDLE_FROM=<frame>`).
 * `test/delaycheck.py`: GSU branches whose delay slot holds a prefix or a
   multi-byte instruction.
-* `MESEN_RAM=random|ones`: random or set power-on RAM; `tools/aresrun` runs a
-  Super FX 2 ROM in ares (ares has no FX3).
+* `MESEN_RAM=random|ones`: random or set power-on RAM.

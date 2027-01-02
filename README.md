@@ -12,26 +12,25 @@ a two-player split screen.
 
 > **No game data is included.** The build makes it from your own FX3
 > *The Ultimate DOOM* cartridge dump and your WADs. The repository only holds
-> retouched menu art (`tools/menus/`), the shareware title picture
-> (`tools/title/`), reworked skies (`tools/skies/`) and the cartridge's
-> music driver as source (`src/spc700/`).
+> retouched menu art (`tools/menus/`), the status bar pictures (`tools/hud/`),
+> the shareware title picture (`tools/title/`), reworked skies
+> (`tools/skies/`) and the cartridge's music driver as source (`src/spc700/`).
 
 ## One player or two
 
 New Game (title or pause menu) asks **Single Player** or **Multiplayer**;
 Multiplayer asks **Cooperative** or **Deathmatch**. Then the skill (and the
 episode in the DOOM games); a deathmatch then asks "No monsters" or "With
-monsters" and the level. The ROM holds two engines: the one-player game (the
-FX3 line's, playing as it does) and the split screen. The game changes
-between them only through New Game; the choices, Music, Sounds and Rumble
-go along. The power-on title is the one-player engine's; the split screen's
-end of the game goes back to it.
+monsters" and the level. The ROM holds two engines: the one-player game and
+the split screen. The game changes between them only through New Game; the
+choices, Music, Sounds and Rumble go along. The power-on title is the
+one-player engine's; the split screen's end of the game goes back to it.
 
 ## Two players, split screen
 
 Controller 1 plays the top view, controller 2 the bottom one.
 
-* **Screen:** two stacked 216×72 views; player 1's status bar above them,
+* **Screen:** two stacked 240×72 views; player 1's status bar above them,
   player 2's below, 12 lines each: ammo, health and armor in the
   intermission's digits, each after an icon from the WAD's sprites (the
   clip, the medikit, the green armor), the current weapon's picture in the
@@ -56,8 +55,8 @@ Controller 1 plays the top view, controller 2 the bottom one.
   A save loads only in the game it was made in: the one-player game lists a
   split-screen save as MULTIPLAYER SAVE, the split screen a one-player save
   as SINGLE PLAYER SAVE.
-* **Speed:** E1M1 runs at about 18–20 fps at the FX3's clock (MesenCE),
-  close to the one-view game.
+* **Speed:** E1M1 runs at about 16–19 fps at the FX3's clock (MesenCE), E4M2
+  at 11–14.
 * **Intermission:** kills, items and secrets of both players together.
 * **Deathmatch** (level select: Up/Down one level, Left/Right nine; the maps
   in the ROM only), as DOOM's:
@@ -94,6 +93,7 @@ make doom2     WAD=DOOM2.WAD       # -> roms/DOOM2-FX.sfc (4 MB)
 make tnt       WAD=TNT.WAD         # -> roms/TNT-FX.sfc (4 MB)
 make plutonia  WAD=PLUTONIA.WAD    # -> roms/PLUTONIA-FX.sfc (4 MB)
 make shareware WAD=DOOM1.WAD       # -> roms/DOOM1-SHAREWARE-FX.sfc (2 MB)
+make doom2demo WAD=DOOM2.WAD       # after make doom2: MAP01-MAP03 -> roms/DOOM2-DEMO-FX.sfc (4 MB)
 ```
 
 Each game is built in its own copy of the data set (`gamedata-<game>/`,
@@ -109,6 +109,10 @@ targets, and how to convert or restore single parts, are in
   its intermission and end texts, one sky per episode, and the line and
   sector specials its maps use. The DOOM-FX ROM takes the levels, walls,
   sprites, title and menus from `DOOM.WAD`.
+* **A wider view:** 240 pixels, 96 degrees (the cartridges': 216 pixels, 90
+  degrees) at the same scale, in the one-player game and in the split
+  screen, and status bars of that width. The one-player status bar's
+  background is the picture `tools/hud/StatusBar4.png`.
 * **The Spectre** as a dark see-through shadow.
 * **Grates, bars and windows** (the middle textures of two-sided lines)
   drawn see-through, as on the PC; the cartridge had none.
@@ -196,7 +200,8 @@ one starts that cheat over.
 
 * The maps in one sequence: New Game → skill → MAP01, secret levels, level
   names, the three skies and MAP30's ending as on the PC.
-* All DOOM II monsters and the super shotgun:
+* All DOOM II monsters and the super shotgun (its picture in the status
+  bars: `tools/hud/SuperShotgun.png`):
 
   | Thing | Here | Differs from the PC |
   |---|---|---|
@@ -267,21 +272,23 @@ these cart types; classic Super FX boards and cores do not run these ROMs.
   out for that frame instead of hanging.
 
 Frame rates of the one-player game (split screen: see above) in MesenCE's
-FX3 mode (4× the Super FX 2 clock), 600 rendered frames each:
+FX3 mode (4× the Super FX 2 clock), 600 rendered frames each, a restart after
+the player's death left out:
 
 | game | levels | fps |
 |---|---|---|
-| DOOM-FX | E1M1, E3M6, E4M5 | 20.0, 20.0, 20.0 |
-| DOOM II | MAP01, MAP15, MAP29 | 19.1, 20.0, 20.0 |
-| TNT | MAP01, MAP12, MAP28 | 20.0, 20.0, 20.0 |
-| Plutonia | MAP01, MAP11, MAP32 | 20.0, 20.0, 20.0 |
-| Shareware | E1M1, E1M4, E1M8 | 20.0, 20.0, 20.0 |
+| DOOM-FX | E1M1, E3M6, E4M5 | 20.0, 19.8, 19.8 |
+| DOOM II | MAP01, MAP15, MAP29 | 19.8, 19.9, 19.4 |
+| TNT | MAP01, MAP12, MAP28 | 19.7, 19.8, 19.7 |
+| Plutonia | MAP01, MAP11, MAP32 | 20.0, 19.9, 20.0 |
+| Shareware | E1M1, E1M4, E1M8 | 20.0, 19.8, 20.0 |
 
 20 fps is the limit at this view size, set by the SNES rather than the FX3
-(busy 2–4 % of the time): a blank has room for about 13 KB of transfer to
-video RAM, a frame is 31 KB, and its last third goes to the character set
-both views share, so it must arrive whole in one blank. A frame takes three
-blanks.
+(it runs a fifth of the time on E1M1): a blank has room for about 13 KB of
+transfer to video RAM, a frame is 35 KB, and its last third goes to the
+character set both views share, so it must arrive whole in one blank. A frame
+takes three blanks; the heaviest views take more (E4M2: 17.1 fps, the FX3
+running a third of the time).
 
 ## Source
 
@@ -290,7 +297,8 @@ doom.asm            master file
 src/                engine (the original modules and this port's), headers, macros,
                     the music driver (SPC700)
 tools/              build, conversion and test tools
-docs/TECHNICAL.md   conversions, memory map, save format, song format, tools
+docs/TECHNICAL.md   the two engines, the screen, conversions, memory map, save format,
+                    song format, tools
 ```
 
 The first commits are the translation: with the original data it assembles
