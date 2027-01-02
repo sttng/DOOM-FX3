@@ -6,7 +6,11 @@ The engine runs with a variable time step (FPSCount = VBlanks per rendered
 frame), so two builds that render at different speeds play differently.
 This harness pins the time step: every write of FPSCount is forced to 3
 (20 fps) and VBlankTotal advances by exactly 3 per rendered frame.  After
-the game has started, controller input is applied per *rendered* frame.
+the game has started, controller input is applied per *rendered* frame: the
+game's reads of the joypad return the buttons of the rendered frame it is in,
+at whatever moment of the video frame it reads them (the emulator itself takes
+buttons once a video frame, and a rendered frame is 3 or 4 of them, by the
+build's timing).
 For every rendered frame it records a hash of the game state (objects,
 sectors), the player's position, angle and health, so two builds (e.g.
 before/after an engine refactor) can be compared exactly, independent of
@@ -200,6 +204,30 @@ emu.addEventCallback(function()
   if mport >= 0 then emu.setInput(mcur, 0, mport) end  -- (this Mesen reads the port from the 3rd argument)
   if p2 then emu.setInput(p2cur, 0, 1) end  -- (split screen) player 2's joypad in port 2
 end, emu.eventType.inputPolled)
+-- While playing, the game gets the buttons of the rendered frame it is in: a read of the joypad's
+-- auto-read registers (JOY1L/H, $4218/$4219) returns them, at whatever moment of the video frame.
+-- (The emulator takes the buttons at its input poll, once a video frame, and a rendered frame is 3
+-- or 4 of them, by the build's timing: the same press could reach one build a rendered frame later
+-- than another.)  Not in a menu sequence, and not with the mouse in port 1.
+local function padbyte(c, hi)
+  if hi then
+    return ((c.b and 0x80 or 0) | (c.y and 0x40 or 0) | (c.select and 0x20 or 0) | (c.start and 0x10 or 0) | (c.up and 0x08 or 0) | (c.down and 0x04 or 0) | (c.left and 0x02 or 0) | (c.right and 0x01 or 0))
+  end
+  return ((c.a and 0x80 or 0) | (c.x and 0x40 or 0) | (c.l and 0x20 or 0) | (c.r and 0x10 or 0))
+end
+local function padhook(lo, get)
+  local function rd(addr, value)
+    if rendered > 0 and mseq == nil then return padbyte(get(), (addr & 0xFFFF) ~= lo) end
+  end
+  for _, bk in ipairs({0x00, 0x80}) do
+    for bb = 0, 0x3F do
+      local base = ((bk + bb) << 16)
+      emu.addMemoryCallback(rd, emu.callbackType.read, base + lo, base + lo + 1, emu.cpuType.snes, emu.memType.snesMemory)
+    end
+  end
+end
+if mport ~= 0 then padhook(0x4218, function() return cur end) end
+if p2 then padhook(0x421A, function() return p2cur end) end  -- (split screen) player 2's, JOY2L/H
 emu.addEventCallback(function()
   frame = frame + 1
   if pending ~= nil then

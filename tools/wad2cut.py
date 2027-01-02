@@ -7,8 +7,8 @@ usage: wad2cut.py --data DATA --wad DOOM2.WAD                -> RLDATA/CUT/Super
                                                              -> RLDATA/CUT/<weapon>/
        wad2cut.py show DATA WEAPON OUT.png                    (render a weapon's images)
 
-Each PC frame is scaled by SCALE (0.675: the 216-pixel SNES view of the 320-pixel
-PC screen) with area averaging, placed by its PC offsets (PC x 160 / y 168 -> SNES
+Each PC frame is scaled by SCALE (0.675: the cartridge's 216-pixel view of the
+320-pixel PC screen; the 240-pixel views keep that scale) with area averaging, placed by its PC offsets (PC x 160 / y 168 -> SNES
 CX / CY), cut into 8x8 OBJ tiles (empty ones left out), each tile in the OBJ palette
 with the least colour error.  If a weapon's frames exceed the format's limits, the
 biggest frame is shrunk 1 % at a time.  Frames per weapon: WEAPONS, in the order of
@@ -29,7 +29,8 @@ The CUT format:
              $F8-$FB 1-4 transparent (char 0); $C0-$DF/$FC-$FF repeat earlier data
   .chardef   the tiles, 32 bytes each (SNES 4bpp), char 0 blank
 Limits (rlcut.inc): 6 images, 128 bytes CharData, 704 bytes MiscData, 7168 bytes CharDef
-(224 tiles); a frame shows at most RLMaxCutSprOAMs OAMs (rle.inc: 128-32 = 96).
+(224 tiles); an image has at most RLMaxCutSprCHRs OAMs (rle.inc: 75), and so do the images
+a frame shows together (rlweapons.asm checks each frame of the data set when assembling).
 """
 import argparse, os, struct, sys
 
@@ -41,7 +42,7 @@ from wad import WAD                              # noqa: E402
 
 
 # ---------------------------------------------------------------- the CUT format
-MAXIMAGES, MAXCHARDATA, MAXMISCDATA, MAXCHARDEF, MAXOAMS = 6, 128, 704, 7168, 96
+MAXIMAGES, MAXCHARDATA, MAXMISCDATA, MAXCHARDEF, MAXOAMS = 6, 128, 704, 7168, 75
 
 
 def chars_of(cd, x, n):

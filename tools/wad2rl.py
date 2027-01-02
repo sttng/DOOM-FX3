@@ -1436,7 +1436,7 @@ def learn(wad, refdir, vbase, maps):
 # --------------------------------------------------------------------------
 #   finalize a level directory (levels.inc limits, vertex base)
 # --------------------------------------------------------------------------
-SECTORDATA = 0x3080                 # _RLSectorData (GSU RAM bank $70)
+SECTORDATA = json.load(open(os.path.join(HERE, 'sections.json')))['RAM7D']['pc'] & 0xFFFF   # _RLSectorData (GSU RAM bank $70: after the screen buffer, rlram7.asm)
 RLOSIZE, RLOSIZE0 = 38, 8           # movable / fixed object size (rle.inc rloSize, rloSize0)
 
 

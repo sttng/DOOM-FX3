@@ -8,7 +8,7 @@ usage: wad2pspr.py --data DATA --wad WAD [--wad PWAD ...]
 
 Each weapon image of wad2cut.py's WEAPONS (the cartridge's images, in the order
 of rlweapons.asm WeaponFrameList<weapon>) at half the cartridge's scale
-(SCALE/2 = 0.3375 of the PC screen: half-size weapons in the 216x72 views),
+(SCALE/2 = 0.3375 of the PC screen: half-size weapons in the 72-line views),
 area averaged, in the game colours at full light (the nearest of BASERGB.RGB's
 colours 1-255; 0 is transparent).  A lump the WAD lacks (the shareware WAD's
 plasma rifle and BFG, DOOM's super shotgun) is an empty image.
@@ -130,17 +130,17 @@ def show(data, png):
             o = struct.unpack_from('<H', blob, tbl + 2 * k)[0]
             w, h = blob[o], blob[o + 1]
             x, y = struct.unpack_from('<bb', blob, o + 2)
-            im = Image.new('RGB', (216, 72), (40, 0, 40))
+            im = Image.new('RGB', (240, 72), (40, 0, 40))
             for yy in range(h):
                 for xx in range(w):
                     v = blob[o + 4 + yy * w + xx]
                     if v:
-                        im.putpixel((108 + x + xx, 72 + y + yy), game[v])
+                        im.putpixel((120 + x + xx, 72 + y + yy), game[v])
             ims.append(im)
     cols = 6
-    sheet = Image.new('RGB', (cols * 220, ((len(ims) + cols - 1) // cols) * 76))
+    sheet = Image.new('RGB', (cols * 244, ((len(ims) + cols - 1) // cols) * 76))
     for k, im in enumerate(ims):
-        sheet.paste(im, ((k % cols) * 220, (k // cols) * 76))
+        sheet.paste(im, ((k % cols) * 244, (k // cols) * 76))
     sheet.resize((sheet.width * 2, sheet.height * 2), Image.NEAREST).save(png)
 
 
